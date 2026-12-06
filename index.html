@@ -311,6 +311,8 @@
 </div>
 
 <!-- LOGIN MODAL -->
+<div id="card-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 flex items-end justify-center" onclick="if(event.target===this)closeCard()"><div id="card-body" class="w-full max-w-md bg-white rounded-t-3xl p-5 max-h-[85vh] overflow-y-auto"></div></div>
+<div id="prof-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 flex items-end justify-center" onclick="if(event.target===this)closeProfEditor()"><div id="prof-body" class="w-full max-w-md bg-white rounded-t-3xl p-5 max-h-[90vh] overflow-y-auto"></div></div>
 <div id="login-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 flex items-end justify-center">
   <div class="bg-white w-full max-w-[480px] rounded-t-3xl p-5 space-y-3 animate-slide-up shadow-2xl">
     <div class="flex items-center justify-between">
@@ -381,6 +383,11 @@ function setLang(i) {
 }
 
 // ================= 状态 =================
+function profToObj(r) {
+  return { name:r.display_name, avatar:r.avatar_url, attended:r.attended || 0, noShows:r.no_shows || 0, instagram:r.instagram || '', tgVerified:r.telegram_verified,
+    realName:r.real_name || '', gender:r.gender || '', ageRange:r.age_range || '', level:r.level || '', hasCar:!!r.has_car, hasGear:!!r.has_gear,
+    hobbies:r.hobbies || [], bio:r.bio || '', langs:r.langs || [] };
+}
 let me = null;            // {id,name,avatar,attended,noShows,instagram,tgVerified}
 let activities = [];
 let myParts = {};         // activityId -> {id,status}
@@ -471,18 +478,18 @@ const api = {
   },
   async loadMe(uid) {
     const { data } = await sb.from('profiles').select('*').eq('id', uid).single();
-    if (data) me = { id:data.id, admin:!!data.is_admin, name:data.display_name, avatar:data.avatar_url, attended:data.attended, noShows:data.no_shows, instagram:data.instagram||'', tgVerified:data.telegram_verified };
+    if (data) me = { id:data.id, admin:!!data.is_admin, ...profToObj(data) };
   },
   async list() {
-    if (DEMO) { demo.acts.forEach(a => { a.joinedCount = demo.computeJoined(a); a.host = a.hostId==='me' ? {name:me?.name||'Dastan K.',avatar:me?.avatar,attended:me?.attended||0,noShows:me?.noShows||0} : demo.hosts[a.hostId]; }); return demo.acts.slice().sort((a,b)=>new Date(a.startsAt)-new Date(b.startsAt)); }
+    if (DEMO) { demo.acts.forEach(a => { a.joinedCount = demo.computeJoined(a); a.host = a.hostId==='me' ? {...(me||{name:'Dastan K.',attended:0,noShows:0})} : demo.hosts[a.hostId]; }); return demo.acts.slice().sort((a,b)=>new Date(a.startsAt)-new Date(b.startsAt)); }
     const { data, error } = await sb.from('activities')
-      .select('*, host:profiles!activities_host_id_fkey(display_name,avatar_url,attended,no_shows,instagram,telegram_verified)')
+      .select('*, host:profiles!activities_host_id_fkey(display_name,avatar_url,attended,no_shows,instagram,telegram_verified,real_name,gender,age_range,level,has_car,has_gear,hobbies,bio,langs)')
       .eq('status','open').gte('starts_at', new Date(Date.now()-6*3600e3).toISOString()).order('starts_at');
     if (error) throw error;
     return data.map(r => ({ id:r.id, hostId:r.host_id, city:r.city, category:r.category, title:r.title, startsAt:r.starts_at, meetingPoint:r.meeting_point,
       format:r.format, court:r.court, fitness:r.fitness, hasCar:r.has_car, carSeats:r.car_seats, maxPeople:r.max_people, joinedCount:r.joined_count,
       cost:r.cost_per_person, prepay:r.prepay_required, gear:r.gear||[], desc:r.description, cover:r.cover_url,
-      host:{ name:r.host.display_name, avatar:r.host.avatar_url, attended:r.host.attended, noShows:r.host.no_shows, instagram:r.host.instagram, tgVerified:r.host.telegram_verified } }));
+      host:profToObj(r.host) }));
   },
   async loadMyParts() {
     myParts = {};
@@ -510,7 +517,7 @@ const api = {
   },
   async create(d, contacts) {
     if (DEMO) {
-      const a = { ...d, id:'m'+Date.now(), hostId:'me', joinedCount:1, host:{name:me.name,avatar:me.avatar,attended:me.attended,noShows:me.noShows} };
+      const a = { ...d, id:'m'+Date.now(), hostId:'me', joinedCount:1, host:{...me} };
       demo.acts.unshift(a); demo.contacts[a.id] = contacts;
       demo.applicants[a.id] = [
         {id:'x1',name:'Bauyrzhan S.',attended:6,noShows:0,contact:'@bauka',status:'pending',receipt:null},
@@ -642,8 +649,11 @@ const api = {
     demo.persist();
   },
   async saveProfile(patch) {
-    if (DEMO) { Object.assign(me, patch); demo.meProfile = { name:me.name, avatar:me.avatar, attended:me.attended, noShows:me.noShows, instagram:me.instagram, tgVerified:me.tgVerified }; demo.persist(); return; }
-    const { error } = await sb.from('profiles').update({ instagram:patch.instagram }).eq('id', me.id); if (error) throw error;
+    if (DEMO) { Object.assign(me, patch); const { id, admin, ...rest } = me; demo.meProfile = rest; demo.persist(); return; }
+    const M = { name:'display_name', avatar:'avatar_url', realName:'real_name', ageRange:'age_range', hasCar:'has_car', hasGear:'has_gear' };
+    const row = {}; Object.entries(patch).forEach(([k, v]) => { row[M[k] || k] = v === '' ? null : v; });
+    if ('hobbies' in row || 'langs' in row) { row.hobbies = row.hobbies || []; row.langs = row.langs || []; }
+    const { error } = await sb.from('profiles').update(row).eq('id', me.id); if (error) throw error;
     Object.assign(me, patch);
   }
 };
@@ -765,9 +775,9 @@ function cardHTML(a, preview) {
         <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-[#059669] rounded-full" style="width:${pct}%"></div></div>
       </div>
       <div class="pt-2.5 border-t border-slate-100 flex items-center gap-2">
-        ${a.host.avatar ? `<img src="${esc(a.host.avatar)}" onerror="this.style.display='none'" alt="" class="w-7 h-7 rounded-full object-cover ring-1 ring-emerald-200">` : `<span class="w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">${esc((a.host.name||'?')[0])}</span>`}
-        <div>
-          <div class="flex items-center gap-1"><span class="text-xs font-bold text-slate-800">${esc(a.host.name)}</span><span class="text-[10px] text-[#059669] font-extrabold">✓ ${t('verified')}</span></div>
+        <button type="button" onclick="event.stopPropagation();openCard('${a.id}')" class="shrink-0">${avatarHtml(a.host, 'w-9 h-9 rounded-full text-sm ring-2 ring-emerald-200')}</button>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap"><span class="text-xs font-bold text-slate-800">${esc(a.host.name)}</span>${genderIcon(a.host.gender)}${langCaps(a.host, 3)}</div>
           <div class="text-[10px] text-slate-500">${t('attended')} ${a.host.attended} ${t('times')} · <strong class="${a.host.noShows ? 'text-rose-600' : 'text-emerald-700'}">${t('noShow')} ${a.host.noShows} ${t('times')}</strong></div>
         </div>
       </div>
@@ -900,7 +910,7 @@ async function openDetail(id) {
       </div>
       ${banner}${contactHTML}${hostPanel}
       <div class="bg-white rounded-3xl p-4 border border-slate-100 flex items-center gap-3">
-        ${a.host.avatar ? `<img src="${esc(a.host.avatar)}" onerror="this.style.display='none'" alt="" class="w-11 h-11 rounded-2xl object-cover">` : ''}
+        <button type="button" onclick="openCard('${a.id}')" class="shrink-0">${avatarHtml(a.host, 'w-11 h-11 rounded-2xl text-base')}</button>
         <div><div class="flex items-center gap-1.5 flex-wrap"><span class="text-sm font-extrabold text-slate-900">${esc(a.host.name)}</span><span class="px-2 py-0.5 rounded-full bg-emerald-50 text-[#059669] text-[10px] font-extrabold">✓ ${t('verified')}</span>${a.host.tgVerified ? `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-extrabold">Telegram ✓</span>` : ''}${a.host.instagram ? `<span class="px-2 py-0.5 rounded-full bg-pink-50 text-pink-700 text-[10px] font-extrabold">IG ${esc(a.host.instagram)}</span>` : ''}</div>
           <p class="text-xs text-slate-500 mt-0.5">${t('attended')} ${a.host.attended} ${t('times')} · <strong class="${a.host.noShows ? 'text-rose-600' : 'text-emerald-700'}">${t('noShow')} ${a.host.noShows} ${t('times')}</strong></p></div>
       </div>
@@ -1077,7 +1087,7 @@ function buildDraft() {
     gear: [...gearSel].map(gearLabel),
     desc: $('create-desc').value.trim() || ['同好自发免费 AA，准时到场，按实际费用透明平摊！','Дружеская встреча AA: приходите вовремя, расходы делим честно!','Достық AA кездесу: уақытында келіңіз, шығынды бөлісеміз!'][lang],
     cover: selectedCover(),
-    host: { name: me?.name || 'Dastan K.', avatar: me?.avatar, attended: me?.attended || 0, noShows: me?.noShows || 0 }
+    host: { ...me }
   };
 }
 function updateLivePreview() { $('live-preview-card').innerHTML = cardHTML(buildDraft(), true); }
@@ -1118,11 +1128,11 @@ function renderProfile() {
     <div class="bg-gradient-to-br from-[#059669] to-teal-800 rounded-3xl p-4 text-white shadow-md space-y-3">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
-          ${me.avatar ? `<img src="${esc(me.avatar)}" onerror="this.style.display='none'" alt="" class="w-12 h-12 rounded-2xl object-cover border-2 border-white/70">` : ''}
-          <div><div class="flex items-center gap-1.5 flex-wrap"><h2 class="text-base font-extrabold">${esc(me.name)}</h2>${me.tgVerified ? `<span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">✓ ${t('tgVerified')}</span>` : ''}</div>
+          ${avatarHtml(me, 'w-12 h-12 rounded-2xl text-lg border-2 border-white/70')}
+          <div><div class="flex items-center gap-1.5 flex-wrap"><h2 class="text-base font-extrabold">${esc(me.name)}</h2>${genderIcon(me.gender, true)}${me.tgVerified ? `<span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">✓ ${t('tgVerified')}</span>` : ''}</div>
             <p class="text-xs text-emerald-100 mt-0.5">${t('attended')} ${me.attended} · ${t('noShow')} ${me.noShows} (${rate}%)</p></div>
         </div>
-        <button onclick="logout()" class="text-[10px] font-bold bg-white/20 px-2.5 py-1.5 rounded-lg">${t('logout')}</button>
+        <div class="flex flex-col gap-1.5 items-end"><button onclick="logout()" class="text-[10px] font-bold bg-white/20 px-2.5 py-1.5 rounded-lg">${t('logout')}</button><button onclick="openProfEditor()" class="text-[10px] font-extrabold bg-white text-[#059669] px-2.5 py-1.5 rounded-lg">✎ ${t('editProfile')}</button></div>
       </div>
       <div class="flex items-center gap-2"><input id="ig-input" value="${esc(me.instagram)}" maxlength="40" placeholder="${esc(t('igLabel'))}" class="flex-1 px-3 py-2 rounded-xl text-xs text-slate-900"><button onclick="saveIG()" class="px-3 py-2 rounded-xl bg-white text-[#059669] text-xs font-extrabold">${t('save')}</button></div>
     </div>`;
@@ -1233,6 +1243,97 @@ function refreshView() {
   else switchTab(currentView === 'detail' ? 'discover' : currentView);
 }
 
+// ================= 用户名片 =================
+const LANGS = { kk:['🇰🇿','KZ'], ru:['🇷🇺','RU'], en:['🇬🇧','EN'], zh:['🇨🇳','CN'], uz:['🇺🇿','UZ'], ky:['🇰🇬','KG'], tg:['🇹🇯','TJ'], tk:['🇹🇲','TM'] };
+const AGES = ['18-24','25-34','35-44','45+'], LEVELS = ['beginner','mid','adv'];
+const HOBBIES = ['football','basketball','running','hiking','cycling','camping','badminton','swimming','yoga','travel','photo','music'];
+const avatarHtml = (u, cls) => u.avatar
+  ? `<img src="${esc(u.avatar)}" onerror="this.style.display='none'" alt="" class="${cls} object-cover">`
+  : `<span class="${cls} bg-emerald-600 text-white font-bold flex items-center justify-center">${esc((u.name || '?')[0])}</span>`;
+const genderIcon = (g, light) => g ? `<span class="text-[11px] font-extrabold ${g === 'm' ? (light ? 'text-sky-200' : 'text-sky-600') : (light ? 'text-pink-200' : 'text-pink-500')}">${g === 'm' ? '♂' : '♀'}</span>` : '';
+const langCaps = (u, max) => (u.langs || []).filter(l => LANGS[l]).slice(0, max || 9).map(l => `<span class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[9px] font-bold whitespace-nowrap">${LANGS[l][0]} ${LANGS[l][1]}</span>`).join('');
+const chip = (txt, cls) => `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${cls}">${esc(txt)}</span>`;
+const hobbyLabel = h => HOBBIES.includes(h) ? t('hb_' + h) : h;
+
+function openCard(actId) {
+  const a = activities.find(x => x.id === actId); if (!a) return; const u = a.host;
+  const total = u.attended + u.noShows, rate = total ? Math.round(u.attended / total * 100) : 100;
+  const badges = [
+    u.tgVerified ? chip('Telegram ✓', 'bg-sky-50 text-sky-700') : '',
+    u.hasCar ? chip('🚗 ' + t('hasCarBadge'), 'bg-amber-50 text-amber-700') : '',
+    u.hasGear ? chip('🎒 ' + t('hasGearBadge'), 'bg-emerald-50 text-emerald-700') : '',
+    u.instagram ? chip('IG ' + u.instagram, 'bg-pink-50 text-pink-700') : ''].join('');
+  const info = [u.realName && ['👤', u.realName], u.gender && [u.gender === 'm' ? '♂' : '♀', t('gender_' + u.gender)], u.ageRange && ['🎂', u.ageRange], u.level && ['🏅', t('level_' + u.level)]].filter(Boolean)
+    .map(([i, v]) => `<div class="bg-slate-50 rounded-xl px-3 py-2 text-xs text-slate-700"><span class="mr-1">${i}</span>${esc(v)}</div>`).join('');
+  $('card-body').innerHTML = `<div class="flex items-center gap-3">${avatarHtml(u, 'w-16 h-16 rounded-3xl text-2xl')}
+      <div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-lg font-extrabold text-slate-900">${esc(u.name)}</h3>${genderIcon(u.gender)}</div>
+      <div class="flex flex-wrap gap-1 mt-1">${langCaps(u)}</div></div>
+      <button onclick="closeCard()" class="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-500">✕</button></div>
+    <div class="grid grid-cols-3 gap-2 mt-4 text-center">
+      <div class="bg-emerald-50 rounded-2xl py-2.5"><div class="text-lg font-extrabold text-[#059669]">${u.attended}</div><div class="text-[10px] text-slate-500">${t('attended')}</div></div>
+      <div class="${u.noShows ? 'bg-rose-50' : 'bg-emerald-50'} rounded-2xl py-2.5"><div class="text-lg font-extrabold ${u.noShows ? 'text-rose-600' : 'text-[#059669]'}">${u.noShows}</div><div class="text-[10px] text-slate-500">${t('noShow')}</div></div>
+      <div class="bg-slate-50 rounded-2xl py-2.5"><div class="text-lg font-extrabold text-slate-800">${rate}%</div><div class="text-[10px] text-slate-500">${t('attendRate')}</div></div></div>
+    ${u.bio ? `<p class="mt-4 text-sm text-slate-700 leading-relaxed bg-slate-50 rounded-2xl p-3">“${esc(u.bio)}”</p>` : ''}
+    ${info ? `<div class="grid grid-cols-2 gap-2 mt-3">${info}</div>` : ''}
+    ${badges ? `<div class="flex flex-wrap gap-1.5 mt-3">${badges}</div>` : ''}
+    ${(u.hobbies || []).length ? `<div class="mt-3"><div class="text-[11px] font-bold text-slate-500 mb-1.5">${t('hobbies')}</div><div class="flex flex-wrap gap-1.5">${u.hobbies.map(h => chip('#' + hobbyLabel(h), 'bg-emerald-50 text-[#059669]')).join('')}</div></div>` : ''}`;
+  $('card-modal').classList.remove('hidden');
+}
+function closeCard() { $('card-modal').classList.add('hidden'); }
+
+// ---- 资料编辑 ----
+let pe = null;
+function openProfEditor() {
+  if (!me) return;
+  pe = { name:me.name || '', avatar:me.avatar || '', realName:me.realName || '', gender:me.gender || '', ageRange:me.ageRange || '', level:me.level || '',
+    hasCar:!!me.hasCar, hasGear:!!me.hasGear, hobbies:[...(me.hobbies || [])], bio:me.bio || '', langs:[...(me.langs || [])] };
+  renderProfEditor(); $('prof-modal').classList.remove('hidden');
+}
+function closeProfEditor() { $('prof-modal').classList.add('hidden'); }
+function peCollect() {
+  if (!$('pe-name')) return;
+  pe.name = $('pe-name').value.trim(); pe.realName = $('pe-real').value.trim(); pe.bio = $('pe-bio').value.trim();
+}
+function peSet(k, v) { peCollect(); pe[k] = pe[k] === v ? '' : v; renderProfEditor(); }
+function peToggle(k, v, max) {
+  peCollect(); const i = pe[k].indexOf(v);
+  if (i >= 0) pe[k].splice(i, 1); else if (pe[k].length < max) pe[k].push(v); else toast(t('maxN', { n:max }));
+  renderProfEditor();
+}
+function peAddHobby() {
+  peCollect(); const v = $('pe-hobby').value.trim().slice(0, 16); if (!v) return;
+  if (!pe.hobbies.includes(v) && pe.hobbies.length < 8) pe.hobbies.push(v); renderProfEditor();
+}
+async function peUpload(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { peCollect(); toast(t('uploading')); pe.avatar = await uploadImage(f); renderProfEditor(); } catch(err) { toast(errMsg(err)); }
+}
+function renderProfEditor() {
+  const inp = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#059669]';
+  const opt = (on) => `px-3 py-1.5 rounded-xl text-xs font-bold border ${on ? 'bg-[#059669] text-white border-[#059669]' : 'bg-white text-slate-600 border-slate-200'}`;
+  const lab = k => `<label class="block text-xs font-bold text-slate-700 mb-1.5">${t(k)}</label>`;
+  const custom = pe.hobbies.filter(h => !HOBBIES.includes(h));
+  $('prof-body').innerHTML = `<div class="flex items-center justify-between mb-3"><h3 class="text-base font-extrabold text-slate-900">${t('editProfile')}</h3><button onclick="closeProfEditor()" class="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-500">✕</button></div>
+    <div class="space-y-4">
+      <div class="flex items-center gap-3">${avatarHtml(pe, 'w-16 h-16 rounded-3xl text-2xl')}<label class="px-3 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">📷 ${t('changeAvatar')}<input type="file" accept="image/*" onchange="peUpload(event)" class="hidden"></label></div>
+      <div>${lab('nickname')}<input id="pe-name" maxlength="30" value="${esc(pe.name)}" class="${inp}"></div>
+      <div>${lab('realName')}<input id="pe-real" maxlength="40" value="${esc(pe.realName)}" class="${inp}"></div>
+      <div>${lab('gender')}<div class="flex gap-2">${['m','f'].map(g => `<button type="button" onclick="peSet('gender','${g}')" class="${opt(pe.gender === g)}">${g === 'm' ? '♂' : '♀'} ${t('gender_' + g)}</button>`).join('')}</div></div>
+      <div>${lab('ageRange')}<div class="flex flex-wrap gap-2">${AGES.map(a => `<button type="button" onclick="peSet('ageRange','${a}')" class="${opt(pe.ageRange === a)}">${a}</button>`).join('')}</div></div>
+      <div>${lab('level')}<div class="flex flex-wrap gap-2">${LEVELS.map(l => `<button type="button" onclick="peSet('level','${l}')" class="${opt(pe.level === l)}">${t('level_' + l)}</button>`).join('')}</div></div>
+      <div class="flex gap-2"><button type="button" onclick="peCollect();pe.hasCar=!pe.hasCar;renderProfEditor()" class="${opt(pe.hasCar)}">🚗 ${t('hasCarBadge')}</button><button type="button" onclick="peCollect();pe.hasGear=!pe.hasGear;renderProfEditor()" class="${opt(pe.hasGear)}">🎒 ${t('hasGearBadge')}</button></div>
+      <div>${lab('langsLabel')}<div class="flex flex-wrap gap-2">${Object.entries(LANGS).map(([k, [f, c]]) => `<button type="button" onclick="peToggle('langs','${k}',5)" class="${opt(pe.langs.includes(k))}">${f} ${c}</button>`).join('')}</div></div>
+      <div>${lab('hobbies')}<div class="flex flex-wrap gap-2">${HOBBIES.map(h => `<button type="button" onclick="peToggle('hobbies','${h}',8)" class="${opt(pe.hobbies.includes(h))}">${t('hb_' + h)}</button>`).join('')}${custom.map(h => `<button type="button" onclick="peToggle('hobbies','${esc(h).replace(/'/g, '')}',8)" class="${opt(true)}">${esc(h)} ✕</button>`).join('')}</div>
+        <div class="flex gap-2 mt-2"><input id="pe-hobby" maxlength="16" placeholder="${esc(t('customHobby'))}" class="${inp} text-xs"><button type="button" onclick="peAddHobby()" class="px-3 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 whitespace-nowrap">+ ${t('add')}</button></div></div>
+      <div>${lab('bioLabel')}<textarea id="pe-bio" rows="2" maxlength="80" class="${inp}">${esc(pe.bio)}</textarea></div>
+      <button onclick="saveProfEditor()" class="w-full py-3.5 rounded-2xl bg-[#F97316] text-white font-extrabold text-sm shadow-lg shadow-orange-200">${t('save')}</button>
+    </div>`;
+}
+async function saveProfEditor() {
+  peCollect(); if (!pe.name) return toast(t('nicknameReq'));
+  try { await api.saveProfile({ ...pe }); closeProfEditor(); toast(t('t_saved')); activities = await api.list(); renderProfile(); } catch(e) { toast(errMsg(e)); }
+}
+
 // ================= 精选文章 =================
 const LK = ['zh', 'ru', 'kk'];
 const TOPICS = ['nature','travel','city','sport','food','people','gear','other'];
@@ -1296,7 +1397,7 @@ function openArticle(id) { currentArticleId = id; switchTab('article'); renderAr
 function renderArticle(id) {
   const a = articles.find(x => x.id === id), box = $('view-article'); if (!a) { switchTab('circle'); return; }
   const paras = pick(a.body).split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => p.startsWith('img:')
-      ? `<img src="${esc(p.slice(4).trim())}" loading="lazy" onerror="this.style.display='none'" alt="" class="w-full rounded-2xl">`
+    ? `<img src="${esc(p.slice(4).trim())}" loading="lazy" onerror="this.style.display='none'" alt="" class="w-full rounded-2xl">`
     : `<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap break-words">${esc(p)}</p>`).join('');
   box.innerHTML = `<div class="h-56 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(a, 'w-full h-full object-cover')}
       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/20 p-4 flex flex-col justify-between text-white">
