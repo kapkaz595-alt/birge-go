@@ -229,16 +229,23 @@
 
 <!-- CIRCLE -->
 <section id="view-circle" class="hidden flex-1 px-4 pt-4 pb-8 space-y-4">
-  <div><h2 class="text-lg font-extrabold text-slate-900" data-i18n="circleTitle"></h2><p class="text-xs text-slate-500" data-i18n="circleSub"></p></div>
-  <div class="bg-white rounded-3xl border border-slate-100 p-3.5 space-y-2.5">
-    <textarea id="circle-text" rows="2" maxlength="500" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#059669]"></textarea>
-    <div id="circle-preview" class="hidden relative"><img id="circle-preview-img" alt="" class="w-full max-h-56 object-cover rounded-2xl"><button type="button" onclick="clearCirclePhoto()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white font-bold">✕</button></div>
-    <div class="flex items-center justify-between">
-      <label class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">📷 <span data-i18n="addPhoto"></span><input type="file" accept="image/*" onchange="onCirclePhoto(event)" class="hidden"></label>
-      <button id="circle-post-btn" onclick="submitPost()" class="px-5 py-2 rounded-xl bg-[#059669] text-white text-xs font-extrabold" data-i18n="postBtn"></button>
-    </div>
+  <div class="flex items-center justify-between gap-2">
+    <div id="circle-tabs" class="hidden flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold"></div>
+    <h2 id="circle-title" class="text-lg font-extrabold text-slate-900" data-i18n="circleTitle"></h2>
+    <button id="write-article-btn" onclick="openEditor()" class="hidden px-3 py-1.5 rounded-xl bg-[#059669] text-white text-xs font-extrabold" data-i18n="writeArticle"></button>
   </div>
-  <div id="circle-feed" class="space-y-3"></div>
+  <div id="circle-featured" class="space-y-3"></div>
+  <div id="circle-social" class="hidden space-y-4">
+    <div class="bg-white rounded-3xl border border-slate-100 p-3.5 space-y-2.5">
+      <textarea id="circle-text" rows="2" maxlength="500" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#059669]"></textarea>
+      <div id="circle-preview" class="hidden relative"><img id="circle-preview-img" alt="" class="w-full max-h-56 object-cover rounded-2xl"><button type="button" onclick="clearCirclePhoto()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white font-bold">✕</button></div>
+      <div class="flex items-center justify-between">
+        <label class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">📷 <span data-i18n="addPhoto"></span><input type="file" accept="image/*" onchange="onCirclePhoto(event)" class="hidden"></label>
+        <button id="circle-post-btn" onclick="submitPost()" class="px-5 py-2 rounded-xl bg-[#059669] text-white text-xs font-extrabold" data-i18n="postBtn"></button>
+      </div>
+    </div>
+    <div id="circle-feed" class="space-y-3"></div>
+  </div>
 </section>
 
 <!-- INBOX -->
@@ -246,6 +253,9 @@
   <h2 class="text-lg font-extrabold text-slate-900" data-i18n="inboxTitle"></h2>
   <div id="inbox-list" class="space-y-2.5"></div>
 </section>
+
+<section id="view-article" class="hidden flex-1 bg-[#F8FAFC] pb-8"></section>
+<section id="view-editor" class="hidden flex-1 px-4 pt-4 pb-8 space-y-4"></section>
 
 <nav class="fixed bottom-0 w-full max-w-[480px] bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-3 py-2 flex items-center justify-between z-30">
   <button onclick="switchTab('discover')" id="nav-discover" class="flex-1 flex flex-col items-center gap-0.5 transition">
@@ -327,7 +337,8 @@ const CONFIG = {
   UPLOAD_URL: 'https://birgego-upload.kapkaz595.workers.dev',             // Cloudflare R2 上传 Worker 地址
   LATE_HOURS: 24,             // 开场前多少小时内退出记爽约
   MAX_WEEKLY: 2,
-  MAX_PEOPLE: 10
+  MAX_PEOPLE: 10,
+  USER_FEED: false             // true = 圈子里开放用户动态
 };
 const DEMO = !CONFIG.SUPABASE_URL;
 const sb = DEMO ? null : supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
@@ -402,7 +413,7 @@ const demo = {
     h6:{name:'Madina R.',avatar:'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=100&q=80',attended:11,noShows:0,tg:'@madina_badminton',kaspi:'+7 (701) 990-1123'},
     h7:{name:'Timur A.',avatar:'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=100&q=80',attended:14,noShows:0,tg:'@timur_camp_kz',kaspi:'+7 (708) 334-5510'}
   },
-  acts: [], comments: {}, parts: {}, applicants: {}, contacts: {}, meProfile: null, posts: [], notifs: [],
+  acts: [], comments: {}, parts: {}, applicants: {}, contacts: {}, meProfile: null, posts: [], notifs: [], articles: [], pool: [],
   seed() {
     const U = id => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
     const mk = (id,hid,city,cat,title,hrs,meet,fmt,court,fit,car,seats,max,joined,cost,prepay,gear,desc) => ({
@@ -424,13 +435,23 @@ const demo = {
       {id:'p1',userId:'h3',name:'Daniyar M.',avatar:this.hosts.h3.avatar,body:'昨晚 Triathlon Park 打得很爽，下周五继续！/ Вчера отлично поиграли, в пятницу ещё!',image:'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=800&q=80',at:Date.now()-5*3600e3},
       {id:'p2',userId:'h2',name:'Aigerim T.',avatar:this.hosts.h2.avatar,body:'Burabay 周末天气预报不错，还有 3 个空位 🥾',image:null,at:Date.now()-26*3600e3}];
     this.notifs = [{id:'n0',type:'welcome',activityId:null,data:{},read:false,at:Date.now()}];
+    const CVN = id => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
+    this.articles = [
+      {id:'ar1',topic:'nature',city:'Burabay',cover:CVN('photo-1551632811-561732d1e306'),at:Date.now()-3*864e5,
+        title:{zh:'布拉拜周末徒步入门攻略',ru:'Бурабай: поход на выходные для новичков',kk:'Бурабай: демалыс серуені'},
+        summary:{zh:'从阿斯塔纳出发，3 小时车程，一条适合新手的观景线。',ru:'3 часа от Астаны — лёгкий маршрут с видами.',kk:'Астанадан 3 сағат — жеңіл көрікті маршрут.'},
+        body:{zh:'布拉拜是哈萨克斯坦最受欢迎的周末目的地之一。\n\n建议早上 7:30 出发，拼车可以明显降低油费。\n\nimg:'+CVN('photo-1464822759023-fed622ff2c3b')+'\n\n带好防风外套和足够的水。',ru:'Бурабай — одно из самых популярных мест для выходных.\n\nВыезжайте в 7:30 и делите бензин с попутчиками.',kk:'Бурабай — демалысқа ең танымал жерлердің бірі.'}},
+      {id:'ar2',topic:'sport',city:'Astana',cover:CVN('photo-1579952363873-27f3bade9f55'),at:Date.now()-5*864e5,
+        title:{zh:'阿斯塔纳室内足球场馆指南',ru:'Астана: гид по залам для мини-футбола',kk:'Астана: футбол залдары'},
+        summary:{zh:'冬天也能踢球：几个常用室内场馆和 AA 费用参考。',ru:'Зимой тоже можно играть: залы и ориентиры по AA.',kk:'Қыста да ойнауға болады: залдар және AA бағасы.'},
+        body:{zh:'冬季室外气温很低，室内人造草坪场是首选。\n\n一般 2 小时场费约 20,000 ₸，10 人均摊每人 2,000 ₸。',ru:'Зимой удобнее играть в зале.\n\nАренда на 2 часа около 20 000 ₸, на 10 человек — по 2 000 ₸.',kk:'Қыста залда ойнаған ыңғайлы.'}}];
     // restore
     try {
       const s = JSON.parse(localStorage.getItem('bg_demo') || 'null');
-      if (s) { this.acts = s.acts; this.comments = s.comments; this.parts = s.parts; this.applicants = s.applicants || {}; this.contacts = s.contacts || {}; this.posts = s.posts || this.posts; this.notifs = s.notifs || this.notifs; this.meProfile = s.meProfile; }
+      if (s) { this.acts = s.acts; this.comments = s.comments; this.parts = s.parts; this.applicants = s.applicants || {}; this.contacts = s.contacts || {}; this.posts = s.posts || this.posts; this.notifs = s.notifs || this.notifs; this.articles = s.articles || this.articles; this.pool = s.pool || this.pool; this.meProfile = s.meProfile; }
     } catch(e){}
   },
-  persist() { try { localStorage.setItem('bg_demo', JSON.stringify({acts:this.acts,comments:this.comments,parts:this.parts,applicants:this.applicants,contacts:this.contacts,posts:this.posts,notifs:this.notifs,meProfile:this.meProfile})); } catch(e){} },
+  persist() { try { localStorage.setItem('bg_demo', JSON.stringify({acts:this.acts,comments:this.comments,parts:this.parts,applicants:this.applicants,contacts:this.contacts,posts:this.posts,notifs:this.notifs,articles:this.articles,pool:this.pool,meProfile:this.meProfile})); } catch(e){} },
   computeJoined(a) {
     let n = 1;
     if (this.parts[a.id] && (this.parts[a.id].status==='locked' || (this.parts[a.id].status==='approved' && !a.prepay))) n++;
@@ -443,14 +464,14 @@ demo.seed();
 
 const api = {
   async init() {
-    if (DEMO) { try { if (localStorage.getItem('bg_demo_login')) me = { id:'me', ...(demo.meProfile || {name:'Dastan K.',avatar:'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=140&q=80',attended:14,noShows:0,instagram:'',tgVerified:true}) }; } catch(e){} return; }
+    if (DEMO) { try { if (localStorage.getItem('bg_demo_login')) me = { id:'me', admin:true, ...(demo.meProfile || {name:'Dastan K.',avatar:'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=140&q=80',attended:14,noShows:0,instagram:'',tgVerified:true}) }; } catch(e){} return; }
     const { data } = await sb.auth.getSession();
     if (data.session) await api.loadMe(data.session.user.id);
     sb.auth.onAuthStateChange(async (ev, s) => { if (s && !me) { await api.loadMe(s.user.id); await afterLogin(true); } });
   },
   async loadMe(uid) {
     const { data } = await sb.from('profiles').select('*').eq('id', uid).single();
-    if (data) me = { id:data.id, name:data.display_name, avatar:data.avatar_url, attended:data.attended, noShows:data.no_shows, instagram:data.instagram||'', tgVerified:data.telegram_verified };
+    if (data) me = { id:data.id, admin:!!data.is_admin, name:data.display_name, avatar:data.avatar_url, attended:data.attended, noShows:data.no_shows, instagram:data.instagram||'', tgVerified:data.telegram_verified };
   },
   async list() {
     if (DEMO) { demo.acts.forEach(a => { a.joinedCount = demo.computeJoined(a); a.host = a.hostId==='me' ? {name:me?.name||'Dastan K.',avatar:me?.avatar,attended:me?.attended||0,noShows:me?.noShows||0} : demo.hosts[a.hostId]; }); return demo.acts.slice().sort((a,b)=>new Date(a.startsAt)-new Date(b.startsAt)); }
@@ -528,6 +549,34 @@ const api = {
     }
     const { data, error } = await sb.rpc('leave_activity', { p_activity:id }); if (error) throw error;
     if (data) me.noShows++; return !!data;
+  },
+  async articles() {
+    if (DEMO) return demo.articles.slice().sort((a, b) => b.at - a.at);
+    const { data, error } = await sb.from('articles').select('*').eq('status', 'published').order('created_at', { ascending:false }).limit(50);
+    if (error) throw error;
+    return data.map(r => ({ id:r.id, topic:r.topic, city:r.city, cover:r.cover_url, title:r.title || {}, summary:r.summary || {}, body:r.body || {}, at:new Date(r.created_at).getTime() }));
+  },
+  async saveArticle(a) {
+    if (DEMO) {
+      const f = { topic:a.topic, city:a.city, cover:a.cover, title:a.title, summary:a.summary, body:a.body };
+      if (a.id) Object.assign(demo.articles.find(x => x.id === a.id), f); else demo.articles.push({ id:'ar'+Date.now(), ...f, at:Date.now() });
+      demo.persist(); return;
+    }
+    const row = { topic:a.topic, city:a.city || null, cover_url:a.cover, title:a.title, summary:a.summary, body:a.body };
+    const { error } = a.id ? await sb.from('articles').update({ ...row, updated_at:new Date().toISOString() }).eq('id', a.id) : await sb.from('articles').insert({ ...row, author_id:me.id });
+    if (error) throw error;
+  },
+  async deleteArticle(id) {
+    if (DEMO) { demo.articles = demo.articles.filter(x => x.id !== id); demo.persist(); return; }
+    const { error } = await sb.from('articles').delete().eq('id', id); if (error) throw error;
+  },
+  async pool() {
+    if (DEMO) return demo.pool;
+    const { data } = await sb.from('cover_pool').select('topic,url'); return data || [];
+  },
+  async addPool(topic, url) {
+    if (DEMO) { demo.pool.push({ topic, url }); demo.persist(); return; }
+    await sb.from('cover_pool').insert({ topic, url });
   },
   async notifs() {
     if (!me) return [];
@@ -649,7 +698,7 @@ async function onTelegramAuth(u) {
 }
 async function loginDemo() {
   try { localStorage.setItem('bg_demo_login','1'); } catch(e){}
-  me = { id:'me', ...(demo.meProfile || {name:'Dastan K.',avatar:'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=140&q=80',attended:14,noShows:0,instagram:'',tgVerified:true}) };
+  me = { id:'me', admin:true, ...(demo.meProfile || {name:'Dastan K.',avatar:'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=140&q=80',attended:14,noShows:0,instagram:'',tgVerified:true}) };
   await afterLogin();
 }
 async function afterLogin(silent) {
@@ -690,7 +739,7 @@ function cardHTML(a, preview) {
   const click = preview ? '' : `onclick="openDetail('${a.id}')"`;
   return `<article ${click} class="bg-white rounded-3xl overflow-hidden border border-slate-100 transition ${preview ? '' : 'cursor-pointer hover:shadow-md active:scale-[0.99]'}">
     <div class="h-36 relative bg-gradient-to-r ${GRAD[a.category]}">
-      ${a.cover ? `<img src="${esc(a.cover)}" onerror="this.style.display='none'" alt="" class="w-full h-full object-cover">` : ''}
+      ${a.cover ? `<img src="${esc(a.cover)}" onerror="coverFallback(this,'${a.category}','${a.id}')" alt="" class="w-full h-full object-cover">` : ''}
       <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/20 p-3.5 flex flex-col justify-between text-white">
         <div class="flex items-center justify-between gap-2">
           <span class="px-2.5 py-1 rounded-full bg-black/45 text-[11px] font-bold">${esc(cityLabel(a.city))} · ${catLabel(a.category)}</span>
@@ -764,7 +813,7 @@ function renderActivities() {
 // ================= 详情页 =================
 async function openDetail(id) {
   currentDetailId = id; currentView = 'detail';
-  ['discover','create','trips','circle','inbox'].forEach(v => $('view-'+v).classList.add('hidden'));
+  ['discover','create','trips','circle','inbox','article','editor'].forEach(v => $('view-'+v).classList.add('hidden'));
   $('view-detail').classList.remove('hidden'); window.scrollTo(0,0);
   const a = activities.find(x => x.id === id); if (!a) return;
   const isHost = me && a.hostId === me.id, part = myParts[id];
@@ -825,7 +874,7 @@ async function openDetail(id) {
 
   $('view-detail').innerHTML = `
     <div class="h-52 relative bg-gradient-to-br ${GRAD[a.category]}">
-      ${a.cover ? `<img src="${esc(a.cover)}" onerror="this.style.display='none'" alt="" class="w-full h-full object-cover">` : ''}
+      ${a.cover ? `<img src="${esc(a.cover)}" onerror="coverFallback(this,'${a.category}','${a.id}')" alt="" class="w-full h-full object-cover">` : ''}
       <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/20 p-4 flex flex-col justify-between text-white">
         <div class="flex items-center justify-between">
           <button onclick="switchTab('discover')" class="w-9 h-9 rounded-full bg-black/45 flex items-center justify-center font-bold">←</button>
@@ -971,6 +1020,13 @@ const COVERS = {
   cycling:['photo-1541625602330-2277a4c46182','photo-1517649763962-0c623066013b','photo-1507035895480-2b3156c31fc8'],
   camping:['photo-1504280390367-361c6d9f38f4','photo-1523987355523-c7b5b0dd90a7','photo-1478131143081-80f7f84ca84d']
 };
+function coverFallback(img, cat, seed) {
+  const pool = COVERS[cat] || COVERS.football, tried = +(img.dataset.fb || 0);
+  if (tried >= pool.length) { img.style.display = 'none'; return; }
+  img.dataset.fb = tried + 1;
+  const h = [...String(seed)].reduce((x, c) => (x * 31 + c.charCodeAt(0)) | 0, 0);
+  img.src = coverUrl(pool[(Math.abs(h) + tried) % pool.length]);
+}
 const coverUrl = id => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
 let coverIdx = 0, customCoverFile = null, customCoverPreview = null, seats = 3;
 
@@ -1083,16 +1139,17 @@ function renderMyTrips() {
     const host = me && a.hostId === me.id, st = myParts[a.id]?.status;
     const tag = host ? [t('mine_host'), 'bg-orange-100 text-[#F97316]'] : ['pending','paid_pending'].includes(st) ? [t('mine_wait'), 'bg-amber-100 text-amber-800'] : [t('mine_joined'), 'bg-emerald-100 text-[#059669]'];
     return `<div onclick="openDetail('${a.id}')" class="bg-white rounded-3xl p-3.5 border border-slate-100 flex items-center gap-3 cursor-pointer hover:border-emerald-300">
-      ${a.cover ? `<img src="${esc(a.cover)}" onerror="this.style.display='none'" alt="" class="w-16 h-16 rounded-2xl object-cover shrink-0">` : ''}
+      ${a.cover ? `<img src="${esc(a.cover)}" onerror="coverFallback(this,'${a.category}','${a.id}')" alt="" class="w-16 h-16 rounded-2xl object-cover shrink-0">` : ''}
       <div class="flex-1 min-w-0 space-y-1"><div class="flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${tag[1]}">${tag[0]}</span><span class="text-[11px] text-slate-400">${esc(cityLabel(a.city))} · ${esc(fmtDate(a.startsAt))}</span></div>
         <h4 class="text-xs font-extrabold text-slate-900 truncate">${esc(a.title)}</h4><p class="text-[11px] text-slate-500">${a.joinedCount}/${a.maxPeople} ${t('people')} · ${costLabel(a)}</p></div><span class="text-slate-400 font-bold">→</span></div>`;
   }).join('') : `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400 border border-slate-100">${t('noTrips')}</div>`;
 }
-const TABS = ['discover','detail','create','trips','circle','inbox'];
+const TABS = ['discover','detail','create','trips','circle','inbox','article','editor'];
 function switchTab(tab) {
   currentView = tab;
   TABS.forEach(v => $('view-'+v).classList.add('hidden'));
-  ['discover','circle','inbox','trips'].forEach(n => { $('nav-'+n).className = 'flex-1 flex flex-col items-center gap-0.5 transition ' + (n === 'inbox' ? 'relative ' : '') + (tab === n ? 'text-[#059669] font-bold' : 'text-slate-400 font-semibold'); });
+  const navTab = (tab === 'article' || tab === 'editor') ? 'circle' : tab;
+  ['discover','circle','inbox','trips'].forEach(n => { $('nav-'+n).className = 'flex-1 flex flex-col items-center gap-0.5 transition ' + (n === 'inbox' ? 'relative ' : '') + (navTab === n ? 'text-[#059669] font-bold' : 'text-slate-400 font-semibold'); });
   $('view-' + tab).classList.remove('hidden');
   if (tab === 'discover') renderActivities();
   if (tab === 'create') updateLivePreview();
@@ -1140,12 +1197,12 @@ function submitPost() {
     try {
       const img = circleFile ? await uploadImage(circleFile) : null;
       await api.createPost(text, img);
-      $('circle-text').value = ''; clearCirclePhoto(); toast(t('t_postok')); renderCircle();
+      $('circle-text').value = ''; clearCirclePhoto(); toast(t('t_postok')); renderFeed();
     } catch(e) { toast(/post_limit/.test(String(e?.message)) ? t('t_postlimit') : t('t_err')); }
     btn.disabled = false;
   });
 }
-async function renderCircle() {
+async function renderFeed() {
   const box = $('circle-feed'); let posts = [];
   try { posts = await api.posts(); } catch(e) { toast(t('t_err')); }
   box.innerHTML = posts.length ? posts.map(p => `<article class="bg-white rounded-3xl border border-slate-100 p-3.5 space-y-2.5">
@@ -1160,25 +1217,75 @@ async function renderCircle() {
 }
 async function deletePost(id) {
   if (!confirm(t('delPostConfirm'))) return;
-  try { await api.deletePost(id); renderCircle(); } catch(e) { toast(t('t_err')); }
+  try { await api.deletePost(id); renderFeed(); } catch(e) { toast(t('t_err')); }
 }
 
 function refreshView() {
   if (currentView === 'detail' && currentDetailId) openDetail(currentDetailId);
+  else if (currentView === 'article' && currentArticleId) renderArticle(currentArticleId);
+  else if (currentView === 'editor') renderEditor();
   else switchTab(currentView === 'detail' ? 'discover' : currentView);
 }
 
-// ================= 启动 =================
-(async function boot() {
-  try { lang = parseInt(localStorage.getItem('bg_lang') || '0', 10) || 0; } catch(e){}
-  buildCatRadios();
-  applyI18n();
-  resetCreateDefaults();
-  try { await api.init(); await api.loadMyParts(); activities = await api.list(); } catch(e) { toast(t('t_err')); }
-  switchTab('discover');
-  setInterval(() => { if (me && !document.hidden) refreshBadge(); }, 60000);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-})();
-</script>
-</body>
-</html>
+// ================= 精选文章 =================
+const LK = ['zh', 'ru', 'kk'];
+const TOPICS = ['nature','travel','city','sport','food','people','gear','other'];
+const TOPIC_EMOJI = { nature:'🏔️', travel:'✈️', city:'🏙️', sport:'🏅', food:'🍲', people:'🤝', gear:'🎒', other:'✨' };
+const topicLabel = k => `${TOPIC_EMOJI[k] || ''} ${t('topic_' + k)}`;
+const pick = o => (o && (o[LK[lang]] || o.zh || o.ru || o.kk)) || '';
+let articles = [], coverPool = {}, circleTab = 'featured', currentArticleId = null;
+const BUILTIN_POOL = {
+  nature: [...COVERS.hiking, ...COVERS.camping].map(coverUrl),
+  sport: [...COVERS.football, ...COVERS.basketball, ...COVERS.racket, ...COVERS.cycling].map(coverUrl)
+};
+function poolFor(topic) {
+  const own = [...(coverPool[topic] || []), ...(BUILTIN_POOL[topic] || [])];
+  const rest = [...Object.values(coverPool).flat(), ...BUILTIN_POOL.nature, ...BUILTIN_POOL.sport];
+  return [...new Set([...own, ...rest])];
+}
+function artCoverFallback(img, topic, seed) {
+  const pool = poolFor(topic), tried = +(img.dataset.fb || 0);
+  if (!pool.length || tried >= Math.min(pool.length, 8)) { img.style.display = 'none'; return; }
+  img.dataset.fb = tried + 1;
+  const h = [...String(seed)].reduce((x, c) => (x * 31 + c.charCodeAt(0)) | 0, 0);
+  img.src = pool[(Math.abs(h) + tried) % pool.length];
+}
+const artImg = (a, cls) => `<img src="${esc(a.cover || poolFor(a.topic)[0] || '')}" onerror="artCoverFallback(this,'${a.topic}','${a.id}')" alt="" class="${cls}">`;
+const fmtDay = ms => new Date(ms).toLocaleDateString(LOCALES[lang], { year:'numeric', month:'short', day:'numeric' });
+
+function renderCircleTabs() {
+  const box = $('circle-tabs');
+  box.classList.toggle('hidden', !CONFIG.USER_FEED); $('circle-title').classList.toggle('hidden', CONFIG.USER_FEED);
+  if (CONFIG.USER_FEED) box.innerHTML = [['featured','tab_featured'],['feed','tab_feed']].map(([v, k]) => `<button onclick="setCircleTab('${v}')" class="px-3 py-1 rounded-lg ${circleTab === v ? 'bg-white text-[#059669]' : 'text-slate-500'}">${t(k)}</button>`).join('');
+  $('write-article-btn').classList.toggle('hidden', !(me && me.admin));
+}
+function setCircleTab(v) { circleTab = v; renderCircle(); }
+async function renderCircle() {
+  renderCircleTabs();
+  const feat = circleTab === 'featured' || !CONFIG.USER_FEED;
+  $('circle-featured').classList.toggle('hidden', !feat); $('circle-social').classList.toggle('hidden', feat);
+  if (feat) await renderFeatured(); else await renderFeed();
+}
+async function renderFeatured() {
+  const box = $('circle-featured');
+  try { articles = await api.articles(); } catch(e) { articles = []; }
+  if (!articles.length) { box.innerHTML = `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400 border border-slate-100">${t('artEmpty')}</div>`; return; }
+  const [hero, ...rest] = articles;
+  box.innerHTML = `<article onclick="openArticle('${hero.id}')" class="bg-white rounded-3xl overflow-hidden border border-slate-100 cursor-pointer active:scale-[0.99] transition">
+      <div class="h-52 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(hero, 'w-full h-full object-cover')}
+        <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent p-4 flex flex-col justify-end text-white">
+          <span class="self-start px-2.5 py-0.5 rounded-full bg-black/45 text-[11px] font-bold mb-1.5">${topicLabel(hero.topic)}</span>
+          <h3 class="text-lg font-extrabold leading-snug">${esc(pick(hero.title))}</h3></div></div>
+      <p class="p-3.5 text-xs text-slate-600 leading-relaxed">${esc(pick(hero.summary))}</p></article>
+    <div class="grid grid-cols-2 gap-3">${rest.map(a => `<article onclick="openArticle('${a.id}')" class="bg-white rounded-2xl overflow-hidden border border-slate-100 cursor-pointer active:scale-[0.98] transition">
+      <div class="h-28 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(a, 'w-full h-full object-cover')}<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/45 text-white text-[10px] font-bold">${topicLabel(a.topic)}</span></div>
+      <div class="p-2.5"><h4 class="text-xs font-extrabold text-slate-900 leading-snug line-clamp-2">${esc(pick(a.title))}</h4><span class="text-[10px] text-slate-400">${esc(fmtDay(a.at))}</span></div></article>`).join('')}</div>`;
+}
+function openArticle(id) { currentArticleId = id; switchTab('article'); renderArticle(id); }
+function renderArticle(id) {
+  const a = articles.find(x => x.id === id), box = $('view-article'); if (!a) { switchTab('circle'); return; }
+  const paras = pick(a.body).split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => p.startsWith('img:')
+    ? `<img src="${esc(p.slice(4).trim())}" loading="lazy" onerror="this.style.display='none'" alt="" class="w-full rounded-2xl">`
+    : `<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap break-words">${esc(p)}</p>`).join('');
+  box.innerHTML = `<div class="h-56 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(a, 'w-full h-full object-cover')}
+      <div class="a
