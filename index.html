@@ -1288,4 +1288,19 @@ function renderArticle(id) {
     ? `<img src="${esc(p.slice(4).trim())}" loading="lazy" onerror="this.style.display='none'" alt="" class="w-full rounded-2xl">`
     : `<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap break-words">${esc(p)}</p>`).join('');
   box.innerHTML = `<div class="h-56 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(a, 'w-full h-full object-cover')}
-      <div class="a
+       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/20 p-4 flex flex-col justify-between text-white">
+        <button onclick="switchTab('circle')" class="w-9 h-9 rounded-full bg-black/45 flex items-center justify-center font-bold">←</button>
+        <span class="self-start px-2.5 py-0.5 rounded-full bg-black/45 text-[11px] font-bold">${topicLabel(a.topic)}</span></div></div>
+    <div class="px-4 pt-4 space-y-3.5">
+      <h1 class="text-xl font-extrabold text-slate-900 leading-snug">${esc(pick(a.title))}</h1>
+      <div class="text-[11px] text-slate-400">${esc(fmtDay(a.at))}</div>
+      ${paras}
+      ${a.city ? `<button onclick="goCity('${a.city}')" class="w-full py-3.5 rounded-2xl bg-[#F97316] text-white font-extrabold text-sm shadow-lg shadow-orange-200">${esc(t('artRelated', { city:cityLabel(a.city) }))}</button>` : ''}
+      ${me && me.admin ? `<div class="flex gap-2 pt-1"><button onclick="openEditor('${a.id}')" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">${t('editArticle')}</button><button onclick="deleteArticleUi('${a.id}')" class="flex-1 py-2.5 rounded-xl border-2 border-rose-200 text-rose-600 text-xs font-bold">${t('delArticle')}</button></div>` : ''}
+    </div>`;
+}
+function goCity(c) { $('city-filter').value = c; switchTab('discover'); }
+async function deleteArticleUi(id) {
+  if (!confirm(t('delArticleConfirm'))) return;
+  try { await api.deleteArticle(id); articles = articles.filter(x => x.id !== id); toast(t('t_artdel')); switchTab('circle'); } catch(e) { toast(t('t_err')); }
+}
