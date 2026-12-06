@@ -45,7 +45,7 @@
     <div class="relative flex-1">
       <select id="city-filter" onchange="renderActivities()" class="w-full appearance-none bg-white border border-slate-200 text-slate-800 text-xs font-bold rounded-2xl pl-9 pr-8 py-2.5 focus:outline-none focus:border-[#059669]">
         <option value="ALL" data-i18n="cityAll"></option>
-        <option value="Astana">Astana</option><option value="Almaty">Almaty</option><option value="Burabay">Burabay</option>
+        
       </select>
       <svg class="w-4 h-4 text-[#059669] absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
     </div>
@@ -101,7 +101,7 @@
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1" data-i18n="f_city"></label>
           <select id="create-city" onchange="onCityFieldChange()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
-            <option>Astana</option><option>Almaty</option><option>Burabay</option>
+            
           </select>
         </div>
         <div>
@@ -173,7 +173,12 @@
 
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1" data-i18n="f_gear"></label>
-        <input type="text" id="create-gear" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs">
+        <div id="gear-chips" class="flex flex-wrap gap-1.5"></div>
+        <button type="button" id="gear-toggle" onclick="toggleGearExpand()" class="hidden mt-1.5 text-[11px] font-bold text-[#059669]"></button>
+        <div class="flex items-center gap-2 mt-2">
+          <input type="text" id="gear-custom" maxlength="30" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomGear();}" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs">
+          <button type="button" onclick="addCustomGear()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold" data-i18n="gear_add"></button>
+        </div>
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-700 mb-1" data-i18n="f_desc"></label>
@@ -265,6 +270,7 @@
 
 </div>
 
+<script src="i18n.js"></script>
 <script>
 // ================= CONFIG（部署时填写；SUPABASE_URL 留空 = 离线演示模式） =================
 const CONFIG = {
@@ -281,112 +287,21 @@ const DEMO = !CONFIG.SUPABASE_URL;
 const sb = DEMO ? null : supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
 
 // ================= I18N [zh, ru, kk] =================
-const I = {
-  subtitle:['同好免费 AA 约伴 · Казахстан','Спорт и походы · честный AA','Спорт және серуен · AA'],
-  cityAll:['全部城市','Все города','Барлық қалалар'],
-  hasCar:['有车可拼','Есть авто','Көлік бар'],
-  catAll:['全部','Все','Барлығы'],
-  cat_football:['足球','Футбол','Футбол'], cat_basketball:['篮球','Баскетбол','Баскетбол'],
-  cat_racket:['网羽','Бадминтон','Бадминтон'], cat_hiking:['徒步','Треккинг','Жаяу серуен'],
-  cat_cycling:['骑行','Вело','Вело'], cat_camping:['自驾露营','Автокемпинг','Кемпинг'],
-  bannerTitle:['纯同好运动球局 & 周末户外 AA','Спорт и выезды · честный AA','Достармен спорт және табиғат · AA'],
-  bannerSub:['履约与爽约次数公开，Kaspi 透明均摊','Открытый рейтинг надёжности, расчёт через Kaspi','Сенімділік рейтингі, Kaspi арқылы бөлісу'],
-  quickPost:['发局','Создать','Құру'],
-  createHeading:['发起纯同好 AA 约伴','Создать встречу (AA)','Жаңа кездесу (AA)'],
-  createSub:['顶部卡片实时显示首页效果','Карточка обновляется в реальном времени','Карточка нақты уақытта жаңарады'],
-  cancel:['取消','Отмена','Бас тарту'],
-  livePreview:['首页卡片实时预览','Предпросмотр карточки','Карточканы алдын ала қарау'],
-  coverNext:['换封面','Другое фото','Басқа сурет'], coverUpload:['上传实拍','Своё фото','Өз суретім'],
-  f_type:['选择项目类型','Тип активности','Белсенділік түрі'],
-  f_title:['活动标题','Название','Атауы'], f_city:['城市','Город','Қала'], f_time:['活动时间','Дата и время','Күні мен уақыты'],
-  f_meeting:['场馆 / 集合点','Место / точка сбора','Орын / жиналу орны'],
-  f_sportHead:['赛制与场地','Формат и площадка','Формат және алаң'], f_format:['赛制','Формат','Формат'],
-  fmt_dbl:['双打/单打','Пары/одиночка','Жұп/жеке'],
-  f_court:['场馆状态','Площадка','Алаң'], court_booked:['已订场 · Kaspi AA','Забронировано · AA','Брондалған · AA'], court_free:['免费公共场 · 0 ₸','Бесплатная · 0 ₸','Тегін · 0 ₸'],
-  f_outHead:['体能难度与拼车','Сложность и авто','Қиындық және көлік'],
-  fit_easy:['休闲小白','Новичок','Бастаушы'], fit_mid:['进阶耐力','Средний','Орташа'], fit_hard:['专业硬核','Хардкор','Кәсіби'],
-  mode_driver:['我有车招搭子','Есть авто','Көлігім бар'], mode_nocar:['无车结伴','Без авто','Көліксіз'],
-  f_seats:['空座数 (1-4)','Свободных мест (1-4)','Бос орын (1-4)'],
-  f_max:['招募总人数 (含自己，≤10)','Всего человек (≤10)','Барлығы (≤10)'], f_cost:['预估人均 AA (₸)','AA на человека (₸)','Адамға AA (₸)'],
-  f_prepay:['Kaspi 预付锁位','Предоплата Kaspi','Kaspi алдын ала төлем'],
-  f_prepayHint:['成员需转账并上传凭证，你确认后才占名额','Участник платит и загружает чек, место — после вашего подтверждения','Қатысушы төлеп, чек жүктейді; сіз растағанда орын бекиді'],
-  f_gear:['装备清单 (逗号分隔)','Снаряжение (через запятую)','Жабдық (үтір арқылы)'],
-  f_desc:['补充说明','Описание','Сипаттама'],
-  f_contactHead:['我的联系方式','Мои контакты','Менің байланысым'],
-  f_contactHint:['仅在你审核通过成员后才对其可见','Видны участнику только после вашего одобрения','Тек сіз мақұлдаған соң көрінеді'],
-  submitBtn:['立即发布活动','Опубликовать','Жариялау'],
-  myTripsTitle:['我的行程','Мои встречи','Менің сапарларым'],
-  navDiscover:['发现局','Лента','Іздеу'], navCreate:['发起组局','Создать','Құру'], navTrips:['我的行程','Мои','Менің'],
-  modalTitle:['申请加入 (免费 AA)','Заявка (AA)','Қосылу өтінімі (AA)'],
-  rulesTitle:['同好公约与防爽约提示：','Правила и надёжность:','Ережелер:'],
-  rule1:['本活动为同好自发 AA 局，非商业旅行社或场馆中介。','Это дружеская встреча AA, не коммерческая услуга.','Бұл достық AA кездесу, коммерциялық қызмет емес.'],
-  rule2:['发起人审核通过后才解锁其联系方式与 Kaspi 账单。','Контакты и Kaspi открываются после одобрения организатором.','Байланыс пен Kaspi ұйымдастырушы мақұлдағаннан кейін ашылады.'],
-  rule3:['开场前 24 小时内退出将公开记录“爽约”。','Выход менее чем за 24 ч до начала = «неявка» в рейтинге.','Басталуына 24 сағаттан аз қалғанда шығу — «келмеу» болып жазылады.'],
-  rulePrepay:['本局需 Kaspi 预付：通过后转账并上传凭证，发起人确认才锁位。','Нужна предоплата Kaspi: после одобрения оплатите и загрузите чек.','Kaspi алдын ала төлем қажет: мақұлданған соң төлеп, чек жүктеңіз.'],
-  joinContact:['你的 WhatsApp 或 Telegram','Ваш WhatsApp или Telegram','WhatsApp немесе Telegram'],
-  waiverText:['确认本活动为同好自发 AA，自担安全责任','Подтверждаю участие на условиях AA и личную ответственность','Өз жауапкершілігімді растаймын'],
-  confirmJoinBtn:['提交申请','Отправить заявку','Өтінім жіберу'],
-  loginTitle:['登录以继续','Войдите, чтобы продолжить','Жалғастыру үшін кіріңіз'],
-  loginHint:['浏览无需登录；报名与发局需要登录（无短信验证码）','Просмотр без входа; для заявки и публикации нужен вход','Көру үшін кіру керек емес; өтінім мен жариялауға кіру қажет'],
-  loginGoogle:['使用 Google 登录','Войти через Google','Google арқылы кіру'], loginDemo:['演示登录 (Dastan)','Демо-вход (Dastan)','Демо кіру (Dastan)'],
-  applyBtn:['申请加入 (免费 AA)','Подать заявку (AA)','Қосылуға өтінім (AA)'],
-  leaveBtn:['退出活动','Выйти','Шығу'], youHost:['你是发起人','Вы организатор','Сіз ұйымдастырушысыз'],
-  attended:['参加','Участий','Қатысты'], noShow:['爽约','Неявок','Келмеген'], times:['次','','рет'],
-  verified:['已验证','Проверен','Расталған'],
-  progress:['报名进度','Набор','Қатысушылар'], joinedTag:['已加入','вы в списке','қосылдыңыз'], people:['人','чел.','адам'],
-  free0:['0 ₸ 纯玩','0 ₸','0 ₸'], pp:['人','чел.','адам'],
-  seatsLeft:['余{n}座','мест: {n}','орын: {n}'], withCar:['结伴出行','Без авто','Көліксіз'],
-  noResult:['当前筛选下暂无活动','Ничего не найдено','Ештеңе табылмады'],
-  noResultSub:['切换城市或发起新局！','Смените фильтр или создайте встречу!','Сүзгіні өзгертіңіз немесе жаңа кездесу құрыңыз!'],
-  d_time:['时间','Время','Уақыты'], d_now:['当前人数','Участники','Қатысушылар'], d_cost:['预估 AA','AA','AA'],
-  d_meet:['集合点','Сбор','Жиналу'], d_gear:['建议携带装备','Что взять','Не алу керек'],
-  st_pending:['⏳ 等待发起人审核','⏳ Ожидает одобрения организатора','⏳ Ұйымдастырушы мақұлдауын күтуде'],
-  st_approved_prepay:['✅ 已通过！请按下方 Kaspi 号转账并上传凭证以锁位','✅ Одобрено! Оплатите через Kaspi и загрузите чек','✅ Мақұлданды! Kaspi арқылы төлеп, чек жүктеңіз'],
-  st_paid_pending:['🧾 凭证已提交，等待发起人确认收款','🧾 Чек отправлен, ждём подтверждения','🧾 Чек жіберілді, растауды күтіңіз'],
-  st_rejected:['❌ 发起人未通过你的申请','❌ Заявка отклонена','❌ Өтінім қабылданбады'],
-  st_unlocked:['🎉 已通过 · 联络与结算已解锁','🎉 Одобрено · контакты открыты','🎉 Мақұлданды · байланыс ашық'],
-  st_locked:['🔒 名额已锁定 · 联络与结算已解锁','🔒 Место закреплено · контакты открыты','🔒 Орын бекітілді · байланыс ашық'],
-  uploadReceipt:['上传 Kaspi 转账凭证','Загрузить чек Kaspi','Kaspi чегін жүктеу'],
-  demoApprove:['演示：模拟发起人通过/确认','Демо: имитировать одобрение','Демо: мақұлдауды имитациялау'],
-  contactHost:['发起人联系方式','Контакты организатора','Ұйымдастырушы байланысы'], copy:['复制','Копировать','Көшіру'],
-  kaspiCalc:['Kaspi AA 账单计算器','Калькулятор AA (Kaspi)','Kaspi AA калькуляторы'], perHead:['每人应付','С каждого','Әрқайсысына'],
-  copyKaspi:['复制 Kaspi 号 & 金额','Копировать Kaspi и сумму','Kaspi нөмірі мен соманы көшіру'],
-  qa:['活动前公开问答','Вопросы и ответы','Сұрақ-жауап'], qaEmpty:['暂无提问','Пока нет вопросов','Әзірге сұрақ жоқ'],
-  qaPh:['问问集合点、装备或拼车…','Спросите про место, снаряжение…','Орын, жабдық туралы сұраңыз…'], send:['发送','Отправить','Жіберу'],
-  hostPanel:['报名管理 (仅发起人)','Заявки (только организатор)','Өтінімдер (ұйымдастырушыға)'],
-  noApplicants:['暂无报名','Заявок нет','Өтінім жоқ'],
-  approve:['通过','Одобрить','Мақұлдау'], reject:['拒绝','Отклонить','Қабылдамау'],
-  confirmPaid:['确认收款锁位','Подтвердить оплату','Төлемді растау'],
-  markAttend:['到场','Пришёл','Келді'], markNoShow:['爽约','Не пришёл','Келмеді'], receipt:['查看凭证','Чек','Чек'],
-  stShort_pending:['待审核','Ожидает','Күтуде'], stShort_approved:['已通过','Одобрен','Мақұлданды'], stShort_paid_pending:['待确认收款','Ждёт подтверждения','Растау күтуде'],
-  stShort_locked:['已锁位','Закреплён','Бекітілді'], stShort_attended:['已到场','Был','Келді'], stShort_no_show:['已爽约','Не был','Келмеді'], stShort_rejected:['已拒绝','Отклонён','Қабылданбады'],
-  lateWarn:['距开场不足 24 小时，现在退出将记 1 次“爽约”。确定退出？','До начала менее 24 ч — выход засчитается как неявка. Выйти?','Басталуына 24 сағаттан аз — «келмеу» жазылады. Шығасыз ба?'],
-  leftOk:['已退出','Вы вышли','Шықтыңыз'], leftLate:['已退出，记 1 次爽约','Вышли, засчитана неявка','Шықтыңыз, «келмеу» жазылды'],
-  mine_host:['我发起的','Мои','Менікі'], mine_joined:['已加入','Участвую','Қатысамын'], mine_wait:['申请中','Заявка','Өтінім'],
-  noTrips:['暂无行程，去发现局找搭子吧~','Пока пусто — найдите встречу!','Әзірге бос — кездесу табыңыз!'],
-  inProgress:['{n} 个','{n}','{n}'],
-  needLoginProfile:['登录后查看你的履约记录','Войдите, чтобы увидеть рейтинг','Рейтингті көру үшін кіріңіз'],
-  loginBtn:['登录 / 注册','Войти','Кіру'], logout:['退出登录','Выйти из аккаунта','Шығу'],
-  igLabel:['Instagram 账号（增加可信度）','Instagram (для доверия)','Instagram (сенім үшін)'], save:['保存','Сохранить','Сақтау'],
-  tgVerified:['Telegram 已验证','Telegram подтверждён','Telegram расталған'],
-  t_joined:['申请已提交，等待发起人审核','Заявка отправлена','Өтінім жіберілді'], t_copied:['已复制','Скопировано','Көшірілді'],
-  t_posted:['发布成功，已置顶','Опубликовано','Жарияланды'], t_saved:['已保存','Сохранено','Сақталды'],
-  t_waiver:['请先勾选免责声明','Подтвердите согласие','Келісімді растаңыз'], t_contact:['请填写联系方式','Укажите контакт','Байланыс көрсетіңіз'],
-  t_captcha:['请先完成人机验证','Пройдите проверку','Тексеруден өтіңіз'],
-  t_weekly:['普通账号每周最多发 2 局','Не более 2 встреч в неделю','Аптасына ең көбі 2 кездесу'],
-  t_max:['单局人数上限 10 人','Не более 10 человек','Ең көбі 10 адам'],
-  t_past:['活动时间必须晚于现在','Время должно быть в будущем','Уақыт болашақта болуы керек'],
-  t_err:['操作失败，请重试','Ошибка, повторите','Қате, қайталаңыз'],
-  t_full:['名额已满','Мест нет','Орын жоқ'],
-  t_cover:['已切换封面','Фото изменено','Сурет ауыстырылды'],
-  t_needTg:['请填写 Telegram 或 WhatsApp','Укажите Telegram или WhatsApp','Telegram немесе WhatsApp көрсетіңіз']
-};
 let lang = 0;
 const t = (k, v) => { let s = (I[k] || [k,k,k])[lang]; if (v) for (const x in v) s = s.replace('{'+x+'}', v[x]); return s; };
 const LOCALES = ['zh-CN','ru-RU','kk-KZ'];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS = ['football','basketball','racket','hiking','cycling','camping'];
+const CITIES = ['Astana', 'Almaty', 'Shymkent', 'Karaganda', 'Aktobe', 'Taraz', 'Pavlodar', 'Oskemen', 'Semey', 'Atyrau', 'Kostanay', 'Kyzylorda', 'Oral', 'Petropavl', 'Aktau', 'Turkistan', 'Kokshetau', 'Taldykorgan', 'Temirtau', 'Ekibastuz', 'Zhezkazgan', 'Rudny', 'Burabay'];
+const cityLabel = c => t('city_' + c);
+function fillCities() {
+  const f = $('city-filter'), c = $('create-city'), fv = f.value || 'ALL', cv = c.value || 'Astana';
+  while (f.options.length > 1) f.remove(1);
+  c.innerHTML = '';
+  CITIES.forEach(x => { f.add(new Option(cityLabel(x), x)); c.add(new Option(cityLabel(x), x)); });
+  f.value = fv; c.value = cv;
+}
 const CAT_EMOJI = {football:'⚽',basketball:'🏀',racket:'🎾',hiking:'🥾',cycling:'🚴',camping:'🚗'};
 const SPORT = ['football','basketball','racket'];
 const catLabel = c => `${CAT_EMOJI[c]} ${t('cat_'+c)}`;
@@ -400,7 +315,7 @@ function applyI18n() {
   $('create-title').placeholder = ['例如：周五晚 Astana Arena 5v5 缺 2 人','Напр.: пятница, 5v5 в Astana Arena, нужно 2 игрока','Мыс.: жұма, Astana Arena 5v5, 2 адам керек'][lang];
   $('create-meeting').placeholder = ['例如：Astana Arena 3 号门','Напр.: Astana Arena, вход 3','Мыс.: Astana Arena, 3-кіреберіс'][lang];
   $('join-contact').placeholder = '@username / +7 ...';
-  renderPills(); buildCatRadios();
+  fillCities(); renderPills(); buildCatRadios(); renderGear();
 }
 function setLang(i) {
   lang = i; try { localStorage.setItem('bg_lang', i); } catch(e){}
@@ -500,7 +415,7 @@ const api = {
     myParts = {};
     if (!me) return;
     if (DEMO) { Object.entries(demo.parts).forEach(([k,v]) => { if (v.status!=='left') myParts[k] = v; }); return; }
-    const { data } = await sb.from('participations').select('id,activity_id,status').eq('user_id', me.id).neq('status','left');
+    const { data } = await sb.from('participations').select('id,activity_id,status').eq('user_id', me.id).not('status','in','(left,cancelled)');
     (data||[]).forEach(p => myParts[p.activity_id] = { id:p.id, status:p.status });
   },
   async comments(id) {
@@ -560,6 +475,16 @@ const api = {
       demo.parts[id] = { ...p, status:'left' }; if (late) { me.noShows++; demo.meProfile = {...me}; } demo.persist(); return late;
     }
     const { data, error } = await sb.rpc('leave_activity', { p_activity:id }); if (error) throw error;
+    if (data) me.noShows++; return !!data;
+  },
+  async cancel(id) {
+    if (DEMO) {
+      const a = demo.acts.find(x => x.id === id), ap = demo.applicants[id] || [];
+      const late = ap.some(p => ['approved','paid_pending','locked'].includes(p.status)) && (new Date(a.startsAt) - Date.now()) < CONFIG.LATE_HOURS*3600e3;
+      demo.acts = demo.acts.filter(x => x.id !== id); delete demo.applicants[id];
+      if (late) { me.noShows++; demo.meProfile = { ...me }; } demo.persist(); return late;
+    }
+    const { data, error } = await sb.rpc('cancel_activity', { p_activity:id }); if (error) throw error;
     if (data) me.noShows++; return !!data;
   },
   async applicants(id) {
@@ -685,7 +610,7 @@ function cardHTML(a, preview) {
       ${a.cover ? `<img src="${esc(a.cover)}" onerror="this.style.display='none'" alt="" class="w-full h-full object-cover">` : ''}
       <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/20 p-3.5 flex flex-col justify-between text-white">
         <div class="flex items-center justify-between gap-2">
-          <span class="px-2.5 py-1 rounded-full bg-black/45 text-[11px] font-bold">${esc(a.city)} · ${catLabel(a.category)}</span>
+          <span class="px-2.5 py-1 rounded-full bg-black/45 text-[11px] font-bold">${esc(cityLabel(a.city))} · ${catLabel(a.category)}</span>
           <span class="px-2.5 py-1 rounded-full bg-white/95 text-slate-900 text-[11px] font-extrabold">${esc(badgeText(a))}</span>
         </div>
         <div class="flex items-center justify-between text-[11px] font-semibold">
@@ -781,7 +706,7 @@ async function openDetail(id) {
         </div>`; }).join('') : `<p class="text-xs text-slate-400">${t('noApplicants')}</p>`}
     </div>` : '';
 
-  const bar = isHost ? `<button disabled class="w-full py-3.5 rounded-2xl bg-slate-100 text-slate-500 font-extrabold text-sm">${t('youHost')}</button>`
+  const bar = isHost ? `<div class="flex gap-2"><button disabled class="flex-1 py-3.5 rounded-2xl bg-slate-100 text-slate-500 font-extrabold text-sm">${t('youHost')}</button>${past ? '' : `<button onclick="cancelActivity('${id}')" class="px-4 py-3.5 rounded-2xl border-2 border-rose-200 text-rose-600 font-extrabold text-sm">${t('cancelBtn')}</button>`}</div>`
     : part && part.status !== 'rejected' ? `<button onclick="leaveActivity('${id}')" class="w-full py-3.5 rounded-2xl border-2 border-rose-200 text-rose-600 font-extrabold text-sm">${t('leaveBtn')}</button>`
     : part ? `<button disabled class="w-full py-3.5 rounded-2xl bg-slate-100 text-slate-500 font-extrabold text-sm">${t('st_rejected')}</button>`
     : `<button onclick="openJoin('${id}')" class="w-full py-3.5 rounded-2xl bg-[#F97316] hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg shadow-orange-200">${t('applyBtn')}</button>`;
@@ -792,7 +717,7 @@ async function openDetail(id) {
       <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/20 p-4 flex flex-col justify-between text-white">
         <div class="flex items-center justify-between">
           <button onclick="switchTab('discover')" class="w-9 h-9 rounded-full bg-black/45 flex items-center justify-center font-bold">←</button>
-          <span class="px-3 py-1 rounded-full bg-black/45 text-xs font-bold">${esc(a.city)} · ${catLabel(a.category)}</span>
+          <span class="px-3 py-1 rounded-full bg-black/45 text-xs font-bold">${esc(cityLabel(a.city))} · ${catLabel(a.category)}</span>
         </div>
         <div><span class="inline-block px-2.5 py-0.5 rounded-full bg-white text-slate-900 text-[11px] font-extrabold mb-1.5">${esc(badgeText(a))}</span>
           <h1 class="text-lg font-extrabold leading-snug">${esc(a.title)}</h1></div>
@@ -810,7 +735,7 @@ async function openDetail(id) {
           ${a.prepay ? `<p class="font-bold text-amber-800 bg-amber-50 rounded-xl px-3 py-2">🔒 ${t('rulePrepay')}</p>` : ''}
           <p class="text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-2xl">${esc(a.desc)}</p>
         </div>
-        ${a.gear.length ? `<div class="space-y-1.5"><span class="text-xs font-extrabold text-slate-800">🎒 ${t('d_gear')}</span><div class="flex flex-wrap gap-1.5">${a.gear.map(g => `<span class="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200/60 text-[11px] font-semibold">✓ ${esc(g)}</span>`).join('')}</div></div>` : ''}
+        ${a.gear.length ? `<div class="space-y-1.5"><span class="text-xs font-extrabold text-slate-800">🎒 ${t('d_gear')}</span><div class="flex flex-wrap gap-1.5">${a.gear.map((g, i) => `<span class="${i >= 6 ? 'gear-more hidden ' : ''}px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200/60 text-[11px] font-semibold">✓ ${esc(g)}</span>`).join('')}</div>${a.gear.length > 6 ? `<button type="button" onclick="toggleGearMore(this)" data-more="${esc(t('gear_more', {n: a.gear.length - 6}))}" data-less="${esc(t('gear_less'))}" class="text-[11px] font-bold text-[#059669]">${esc(t('gear_more', {n: a.gear.length - 6}))}</button>` : ''}</div>` : ''}
       </div>
       ${banner}${contactHTML}${hostPanel}
       <div class="bg-white rounded-3xl p-4 border border-slate-100 flex items-center gap-3">
@@ -871,6 +796,16 @@ async function leaveActivity(id) {
     await api.loadMyParts(); activities = await api.list(); toast(wasLate ? t('leftLate') : t('leftOk')); openDetail(id);
   } catch(e) { toast(errMsg(e)); }
 }
+async function cancelActivity(id) {
+  const a = activities.find(x => x.id === id); if (!a) return;
+  const ap = await api.applicants(id);
+  const late = ap.some(p => ['approved','paid_pending','locked'].includes(p.status)) && (new Date(a.startsAt) - Date.now()) < CONFIG.LATE_HOURS*3600e3;
+  if (!confirm(late ? t('cancelConfirmLate') : t('cancelConfirm'))) return;
+  try {
+    const wasLate = await api.cancel(id);
+    await api.loadMyParts(); activities = await api.list(); toast(wasLate ? t('cancelledLate') : t('cancelledOk')); switchTab('discover');
+  } catch(e) { toast(errMsg(e)); }
+}
 async function onReceiptPicked(e, id) {
   const f = e.target.files[0]; if (!f) return;
   try { const url = await uploadImage(f); await api.uploadReceipt(id, url); await api.loadMyParts(); openDetail(id); }
@@ -882,6 +817,40 @@ async function hostSet(partId, status) {
 async function demoApprove(id) { api.demoApprove(id); await api.loadMyParts(); activities = await api.list(); openDetail(id); }
 
 // ================= 发起组局 =================
+const GEAR = {
+  football:['boots','shinguards','jersey','water','towel','change','ankle','firstaid'],
+  basketball:['shoes','ankle','water','towel','ball','change','firstaid'],
+  racket:['racket','shuttle','shoes','water','towel','change'],
+  hiking:['hikeshoes','jacket','water','lunch','poles','sunscreen','id','powerbank','firstaid','headlamp','snacks','repellent'],
+  cycling:['bike','helmet','lights','repair','gloves','water','sunscreen','snacks','powerbank','firstaid'],
+  camping:['tent','sleepbag','mat','warm','toiletries','repellent','cooking','headlamp','powerbank','firstaid','water','lunch']
+};
+const GEAR_LIMIT = 6;
+let gearSel = new Set(), gearExpanded = false, gearCurrent = [];
+const gearLabel = k => k.startsWith('g_') ? t(k) : k;
+function renderGear() {
+  const box = $('gear-chips'); if (!box) return;
+  const list = [...(GEAR[curCat()] || []).map(k => 'g_' + k), ...[...gearSel].filter(k => !k.startsWith('g_'))];
+  gearCurrent = list;
+  const idx = list.map((k, i) => i).filter(i => gearExpanded || i < GEAR_LIMIT || gearSel.has(list[i]));
+  box.innerHTML = idx.map(i => { const k = list[i], on = gearSel.has(k);
+    return `<button type="button" onclick="toggleGear(${i})" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold border ${on ? 'bg-[#059669] text-white border-[#059669]' : 'bg-white text-slate-600 border-slate-200'}">${on ? '✓ ' : ''}${esc(gearLabel(k))}</button>`; }).join('');
+  const hidden = list.length - idx.length, tg = $('gear-toggle');
+  const show = gearExpanded ? list.length > GEAR_LIMIT : hidden > 0;
+  tg.classList.toggle('hidden', !show);
+  tg.textContent = gearExpanded ? t('gear_less') : t('gear_more', { n: hidden });
+}
+function toggleGear(i) { const k = gearCurrent[i]; if (!k) return; if (gearSel.has(k)) gearSel.delete(k); else gearSel.add(k); renderGear(); }
+function toggleGearExpand() { gearExpanded = !gearExpanded; renderGear(); }
+function addCustomGear() {
+  const inp = $('gear-custom'), v = inp.value.trim().slice(0, 30); if (!v) return;
+  const preset = (GEAR[curCat()] || []).map(k => 'g_' + k).find(k => t(k).toLowerCase() === v.toLowerCase());
+  gearSel.add(preset || v); inp.value = ''; renderGear();
+}
+function toggleGearMore(btn) {
+  const more = btn.previousElementSibling.querySelectorAll('.gear-more'); const open = more[0] && more[0].classList.contains('hidden');
+  more.forEach(el => el.classList.toggle('hidden', !open)); btn.textContent = open ? btn.dataset.less : btn.dataset.more;
+}
 const COVERS = {
   football:['photo-1579952363873-27f3bade9f55','photo-1518605368461-1ee7e325d8f0','photo-1574629810360-7efbbe195018'],
   basketball:['photo-1546519638-68e109498ffc','photo-1519861531473-9200262188bf','photo-1504450758481-7338eba7524a'],
@@ -908,6 +877,7 @@ function adjustSeats(d) { seats = Math.max(1, Math.min(4, seats + d)); $('car-se
 function onCityFieldChange() { customCoverFile = customCoverPreview = null; coverIdx = 0; updateLivePreview(); }
 function onCategoryChange() {
   const c = curCat(), sport = SPORT.includes(c);
+  gearSel = new Set(); gearExpanded = false; renderGear();
   customCoverFile = customCoverPreview = null; coverIdx = 0;
   $('fields-sports').classList.toggle('hidden', !sport); $('fields-outdoor').classList.toggle('hidden', sport);
   if (sport) {
@@ -936,7 +906,7 @@ function buildDraft() {
     hasCar: driver, carSeats: driver ? seats : 0,
     maxPeople: Math.max(2, Math.min(CONFIG.MAX_PEOPLE, parseInt($('create-max').value, 10) || 10)),
     joinedCount: 1, cost: Math.max(0, parseInt($('create-cost').value, 10) || 0), prepay: $('create-prepay').checked,
-    gear: $('create-gear').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+    gear: [...gearSel].map(gearLabel),
     desc: $('create-desc').value.trim() || ['同好自发免费 AA，准时到场，按实际费用透明平摊！','Дружеская встреча AA: приходите вовремя, расходы делим честно!','Достық AA кездесу: уақытында келіңіз, шығынды бөлісеміз!'][lang],
     cover: selectedCover(),
     host: { name: me?.name || 'Dastan K.', avatar: me?.avatar, attended: me?.attended || 0, noShows: me?.noShows || 0 }
@@ -965,7 +935,7 @@ function handleCreateSubmit(e) {
   });
 }
 function resetCreateDefaults() {
-  $('create-date').value = defaultDateTime(); $('create-gear').value = ['运动鞋, 饮用水, 换洗衣物','Кроссовки, вода, сменная одежда','Кроссовка, су, ауыстыратын киім'][lang];
+  $('create-date').value = defaultDateTime();
   try { const c = JSON.parse(localStorage.getItem('bg_ct') || 'null'); if (c) { $('ct-telegram').value = c.telegram||''; $('ct-whatsapp').value = c.whatsapp||''; $('ct-kaspi').value = c.kaspi_phone||''; } } catch(_){}
   onCategoryChange();
 }
@@ -1002,7 +972,7 @@ function renderMyTrips() {
     const tag = host ? [t('mine_host'), 'bg-orange-100 text-[#F97316]'] : ['pending','paid_pending'].includes(st) ? [t('mine_wait'), 'bg-amber-100 text-amber-800'] : [t('mine_joined'), 'bg-emerald-100 text-[#059669]'];
     return `<div onclick="openDetail('${a.id}')" class="bg-white rounded-3xl p-3.5 border border-slate-100 flex items-center gap-3 cursor-pointer hover:border-emerald-300">
       ${a.cover ? `<img src="${esc(a.cover)}" onerror="this.style.display='none'" alt="" class="w-16 h-16 rounded-2xl object-cover shrink-0">` : ''}
-      <div class="flex-1 min-w-0 space-y-1"><div class="flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${tag[1]}">${tag[0]}</span><span class="text-[11px] text-slate-400">${esc(a.city)} · ${esc(fmtDate(a.startsAt))}</span></div>
+      <div class="flex-1 min-w-0 space-y-1"><div class="flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${tag[1]}">${tag[0]}</span><span class="text-[11px] text-slate-400">${esc(cityLabel(a.city))} · ${esc(fmtDate(a.startsAt))}</span></div>
         <h4 class="text-xs font-extrabold text-slate-900 truncate">${esc(a.title)}</h4><p class="text-[11px] text-slate-500">${a.joinedCount}/${a.maxPeople} ${t('people')} · ${costLabel(a)}</p></div><span class="text-slate-400 font-bold">→</span></div>`;
   }).join('') : `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400 border border-slate-100">${t('noTrips')}</div>`;
 }
