@@ -1296,4 +1296,96 @@ function openArticle(id) { currentArticleId = id; switchTab('article'); renderAr
 function renderArticle(id) {
   const a = articles.find(x => x.id === id), box = $('view-article'); if (!a) { switchTab('circle'); return; }
   const paras = pick(a.body).split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => p.startsWith('img:')
-    ? `<img src="${esc(p.slice(4).trim())}" loading="lazy" onerror="this.style.display='none'" alt="" class="w-full rou
+      ? `<img src="${esc(p.slice(4).trim())}" loading="lazy" onerror="this.style.display='none'" alt="" class="w-full rounded-2xl">`
+    : `<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap break-words">${esc(p)}</p>`).join('');
+  box.innerHTML = `<div class="h-56 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(a, 'w-full h-full object-cover')}
+      <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/20 p-4 flex flex-col justify-between text-white">
+        <button onclick="switchTab('circle')" class="w-9 h-9 rounded-full bg-black/45 flex items-center justify-center font-bold">←</button>
+        <span class="self-start px-2.5 py-0.5 rounded-full bg-black/45 text-[11px] font-bold">${topicLabel(a.topic)}</span></div></div>
+    <div class="px-4 pt-4 space-y-3.5">
+      <h1 class="text-xl font-extrabold text-slate-900 leading-snug">${esc(pick(a.title))}</h1>
+      <div class="text-[11px] text-slate-400">${esc(fmtDay(a.at))}</div>
+      ${paras}
+      ${a.city ? `<button onclick="goCity('${a.city}')" class="w-full py-3.5 rounded-2xl bg-[#F97316] text-white font-extrabold text-sm shadow-lg shadow-orange-200">${esc(t('artRelated', { city:cityLabel(a.city) }))}</button>` : ''}
+      ${me && me.admin ? `<div class="flex gap-2 pt-1"><button onclick="openEditor('${a.id}')" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">${t('editArticle')}</button><button onclick="deleteArticleUi('${a.id}')" class="flex-1 py-2.5 rounded-xl border-2 border-rose-200 text-rose-600 text-xs font-bold">${t('delArticle')}</button></div>` : ''}
+    </div>`;
+}
+function goCity(c) { $('city-filter').value = c; switchTab('discover'); }
+async function deleteArticleUi(id) {
+  if (!confirm(t('delArticleConfirm'))) return;
+  try { await api.deleteArticle(id); articles = articles.filter(x => x.id !== id); toast(t('t_artdel')); switchTab('circle'); } catch(e) { toast(t('t_err')); }
+}
+
+// ---- 编辑器（仅管理员） ----
+let edId = null, edData = null, edLang = 0, edPoolOpen = false, edAddPool = true, edPoolList = [];
+function openEditor(id) {
+  if (!(me && me.admin)) return toast(t('t_err'));
+  edId = id || null; const a = id ? articles.find(x => x.id === id) : null;
+  edData = a ? { topic:a.topic, city:a.city || '', cover:a.cover || '', title:{ ...a.title }, summary:{ ...a.summary }, body:{ ...a.body } } : { topic:'nature', city:'', cover:'', title:{}, summary:{}, body:{} };
+  edLang = lang; edPoolOpen = false; switchTab('editor'); renderEditor();
+}
+function edCollect() {
+  if (!$('ed-title')) return; const k = LK[edLang];
+  edData.title[k] = $('ed-title').value.trim(); edData.summary[k] = $('ed-summary').value.trim(); edData.body[k] = $('ed-body').value.trim();
+  edData.topic = $('ed-topic').value; edData.city = $('ed-city').value; edData.cover = $('ed-cover').value.trim();
+}
+function edSetLang(i) { edCollect(); edLang = i; renderEditor(); }
+function edRefresh() { edCollect(); renderEditor(); }
+function edTogglePool() { edCollect(); edPoolOpen = !edPoolOpen; renderEditor(); }
+function edPickCover(i) { edCollect(); edData.cover = edPoolList[i]; renderEditor(); }
+async function edUpload(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { edCollect(); edData.cover = await uploadImage(f); renderEditor(); } catch(err) { toast(t('t_err')); }
+}
+function renderEditor() {
+  const box = $('view-editor'), k = LK[edLang]; edPoolList = poolFor(edData.topic).slice(0, 24);
+  const inp = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#059669]';
+  box.innerHTML = `<div class="flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">${t(edId ? 'editArticle' : 'writeArticle')}</h2><button onclick="switchTab('circle')" class="text-xs text-slate-600 bg-slate-200/70 px-3 py-1.5 rounded-xl font-bold">${t('cancel')}</button></div>
+    <div class="bg-white p-4 rounded-3xl border border-slate-100 space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artTopic')}</label><select id="ed-topic" onchange="edRefresh()" class="${inp} bg-white">${TOPICS.map(x => `<option value="${x}" ${x === edData.topic ? 'selected' : ''}>${esc(topicLabel(x))}</option>`).join('')}</select></div>
+        <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artCity')}</label><select id="ed-city" class="${inp} bg-white"><option value="">${t('artNoCity')}</option>${CITIES.map(c => `<option value="${c}" ${c === edData.city ? 'selected' : ''}>${esc(cityLabel(c))}</option>`).join('')}</select></div>
+      </div>
+      <div class="space-y-2"><label class="block text-xs font-bold text-slate-700">${t('artCover')}</label>
+        ${edData.cover ? `<img src="${esc(edData.cover)}" onerror="this.style.display='none'" alt="" class="w-full h-40 object-cover rounded-2xl">` : ''}
+        <input id="ed-cover" value="${esc(edData.cover)}" placeholder="${esc(t('artCoverPaste'))}" class="${inp} text-xs">
+        <div class="flex gap-2"><button type="button" onclick="edTogglePool()" class="flex-1 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">${t('artCoverPool')}</button>
+          <label class="flex-1 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 text-center cursor-pointer">📷 ${t('artCoverUpload')}<input type="file" accept="image/*" onchange="edUpload(event)" class="hidden"></label></div>
+        ${edPoolOpen ? `<div class="grid grid-cols-4 gap-1.5">${edPoolList.map((u, i) => `<img src="${esc(u)}" onclick="edPickCover(${i})" onerror="this.style.display='none'" alt="" class="w-full h-16 object-cover rounded-lg cursor-pointer ${u === edData.cover ? 'ring-2 ring-[#059669]' : ''}">`).join('')}</div>` : ''}
+        <label class="flex items-start gap-2 text-[11px] text-slate-600"><input type="checkbox" ${edAddPool ? 'checked' : ''} onchange="edAddPool=this.checked" class="mt-0.5 accent-[#059669]">${t('artAddPool')}</label>
+      </div>
+      <div class="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold w-fit">${['中','RU','KZ'].map((l, i) => `<button onclick="edSetLang(${i})" class="px-3 py-1 rounded-lg ${i === edLang ? 'bg-white text-[#059669]' : 'text-slate-500'}">${l}${(edData.title[LK[i]] || '') ? ' ✓' : ''}</button>`).join('')}</div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artTitle')}</label><input id="ed-title" maxlength="120" value="${esc(edData.title[k] || '')}" class="${inp}"></div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artSummary')}</label><textarea id="ed-summary" rows="2" maxlength="300" class="${inp}">${esc(edData.summary[k] || '')}</textarea></div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artBody')}</label><textarea id="ed-body" rows="10" class="${inp}">${esc(edData.body[k] || '')}</textarea></div>
+    </div>
+    <button onclick="edSave()" class="w-full py-3.5 rounded-2xl bg-[#F97316] hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg shadow-orange-200">${t('artSave')}</button>`;
+}
+async function edSave() {
+  edCollect();
+  if (!Object.values(edData.title).some(Boolean)) return toast(t('artNeedTitle'));
+  const cover = edData.cover || poolFor(edData.topic)[0] || '';
+  try {
+    await api.saveArticle({ id:edId, topic:edData.topic, city:edData.city, cover, title:edData.title, summary:edData.summary, body:edData.body });
+    if (edAddPool && /^https?:\/\//.test(cover) && !(coverPool[edData.topic] || []).includes(cover) && !poolFor(edData.topic).includes(cover)) {
+      await api.addPool(edData.topic, cover); (coverPool[edData.topic] = coverPool[edData.topic] || []).push(cover);
+    }
+    articles = await api.articles(); toast(t('t_artsaved')); switchTab('circle');
+  } catch(e) { toast(t('t_err')); }
+}
+
+// ================= 启动 =================
+(async function boot() {
+  try { lang = parseInt(localStorage.getItem('bg_lang') || '0', 10) || 0; } catch(e){}
+  buildCatRadios();
+  applyI18n();
+  resetCreateDefaults();
+  try { await api.init(); await api.loadMyParts(); activities = await api.list(); } catch(e) { toast(t('t_err')); }
+  try { (await api.pool()).forEach(p => (coverPool[p.topic] = coverPool[p.topic] || []).push(p.url)); } catch(e) {}
+  switchTab('discover');
+  setInterval(() => { if (me && !document.hidden) refreshBadge(); }, 60000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
