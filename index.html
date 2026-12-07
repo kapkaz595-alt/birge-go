@@ -1282,4 +1282,214 @@ function showCard(u) {
     ${(u.hobbies || []).length ? `<div class="mt-3"><div class="text-[11px] font-bold text-slate-500 mb-1.5">${t('hobbies')}</div><div class="flex flex-wrap gap-1.5">${u.hobbies.map(h => chip('#' + hobbyLabel(h), 'bg-emerald-50 text-[#059669]')).join('')}</div></div>` : ''}`;
   $('card-modal').classList.remove('hidden');
 }
-function closeCard() { $('card-m
+function closeCard() { $('card-modal').classList.add('hidden'); }
+
+// ---- 资料编辑 ----
+let pe = null;
+function openProfEditor() {
+  if (!me) return;
+  pe = { name:me.name || '', avatar:me.avatar || '', realName:me.realName || '', gender:me.gender || '', ageRange:me.ageRange || '', level:me.level || '',
+    hasCar:!!me.hasCar, hasGear:!!me.hasGear, hobbies:[...(me.hobbies || [])], bio:me.bio || '', langs:[...(me.langs || [])] };
+  renderProfEditor(); $('prof-modal').classList.remove('hidden');
+}
+function closeProfEditor() { $('prof-modal').classList.add('hidden'); }
+function peCollect() {
+  if (!$('pe-name')) return;
+  pe.name = $('pe-name').value.trim(); pe.realName = $('pe-real').value.trim(); pe.bio = $('pe-bio').value.trim();
+}
+function peSet(k, v) { peCollect(); pe[k] = pe[k] === v ? '' : v; renderProfEditor(); }
+function peToggle(k, v, max) {
+  peCollect(); const i = pe[k].indexOf(v);
+  if (i >= 0) pe[k].splice(i, 1); else if (pe[k].length < max) pe[k].push(v); else toast(t('maxN', { n:max }));
+  renderProfEditor();
+}
+function peAddHobby() {
+  peCollect(); const v = $('pe-hobby').value.trim().slice(0, 16); if (!v) return;
+  if (!pe.hobbies.includes(v) && pe.hobbies.length < 8) pe.hobbies.push(v); renderProfEditor();
+}
+async function peUpload(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { peCollect(); toast(t('uploading')); pe.avatar = await uploadImage(f); renderProfEditor(); } catch(err) { toast(errMsg(err)); }
+}
+function renderProfEditor() {
+  const inp = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#059669]';
+  const opt = (on) => `px-3 py-1.5 rounded-xl text-xs font-bold border ${on ? 'bg-[#059669] text-white border-[#059669]' : 'bg-white text-slate-600 border-slate-200'}`;
+  const lab = k => `<label class="block text-xs font-bold text-slate-700 mb-1.5">${t(k)}</label>`;
+  const custom = pe.hobbies.filter(h => !HOBBIES.includes(h));
+  $('prof-body').innerHTML = `<div class="flex items-center justify-between mb-3"><h3 class="text-base font-extrabold text-slate-900">${t('editProfile')}</h3><button onclick="closeProfEditor()" class="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-500">✕</button></div>
+    <div class="space-y-4">
+      <div class="flex items-center gap-3">${avatarHtml(pe, 'w-16 h-16 rounded-3xl text-2xl')}<label class="px-3 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">📷 ${t('changeAvatar')}<input type="file" accept="image/*" onchange="peUpload(event)" class="hidden"></label></div>
+      <div>${lab('nickname')}<input id="pe-name" maxlength="30" value="${esc(pe.name)}" class="${inp}"></div>
+      <div>${lab('realName')}<input id="pe-real" maxlength="40" value="${esc(pe.realName)}" class="${inp}"></div>
+      <div>${lab('gender')}<div class="flex gap-2">${['m','f'].map(g => `<button type="button" onclick="peSet('gender','${g}')" class="${opt(pe.gender === g)}">${g === 'm' ? '♂' : '♀'} ${t('gender_' + g)}</button>`).join('')}</div></div>
+      <div>${lab('ageRange')}<div class="flex flex-wrap gap-2">${AGES.map(a => `<button type="button" onclick="peSet('ageRange','${a}')" class="${opt(pe.ageRange === a)}">${a}</button>`).join('')}</div></div>
+      <div>${lab('level')}<div class="flex flex-wrap gap-2">${LEVELS.map(l => `<button type="button" onclick="peSet('level','${l}')" class="${opt(pe.level === l)}">${t('level_' + l)}</button>`).join('')}</div></div>
+      <div class="flex gap-2"><button type="button" onclick="peCollect();pe.hasCar=!pe.hasCar;renderProfEditor()" class="${opt(pe.hasCar)}">🚗 ${t('hasCarBadge')}</button><button type="button" onclick="peCollect();pe.hasGear=!pe.hasGear;renderProfEditor()" class="${opt(pe.hasGear)}">🎒 ${t('hasGearBadge')}</button></div>
+      <div>${lab('langsLabel')}<div class="flex flex-wrap gap-2">${Object.entries(LANGS).map(([k, [f, c]]) => `<button type="button" onclick="peToggle('langs','${k}',5)" class="${opt(pe.langs.includes(k))}">${f} ${c}</button>`).join('')}</div></div>
+      <div>${lab('hobbies')}<div class="flex flex-wrap gap-2">${HOBBIES.map(h => `<button type="button" onclick="peToggle('hobbies','${h}',8)" class="${opt(pe.hobbies.includes(h))}">${t('hb_' + h)}</button>`).join('')}${custom.map(h => `<button type="button" onclick="peToggle('hobbies','${esc(h).replace(/'/g, '')}',8)" class="${opt(true)}">${esc(h)} ✕</button>`).join('')}</div>
+        <div class="flex gap-2 mt-2"><input id="pe-hobby" maxlength="16" placeholder="${esc(t('customHobby'))}" class="${inp} text-xs"><button type="button" onclick="peAddHobby()" class="px-3 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 whitespace-nowrap">+ ${t('add')}</button></div></div>
+      <div>${lab('bioLabel')}<textarea id="pe-bio" rows="2" maxlength="80" class="${inp}">${esc(pe.bio)}</textarea></div>
+      <button onclick="saveProfEditor()" class="w-full py-3.5 rounded-2xl bg-[#F97316] text-white font-extrabold text-sm shadow-lg shadow-orange-200">${t('save')}</button>
+    </div>`;
+}
+async function saveProfEditor() {
+  peCollect(); if (!pe.name) return toast(t('nicknameReq'));
+  try { await api.saveProfile({ ...pe }); closeProfEditor(); toast(t('t_saved')); activities = await api.list(); renderProfile(); } catch(e) { toast(errMsg(e)); }
+}
+
+// ================= 精选文章 =================
+const LK = ['zh', 'ru', 'kk'];
+const TOPICS = ['nature','travel','city','sport','food','people','gear','other'];
+const TOPIC_EMOJI = { nature:'🏔️', travel:'✈️', city:'🏙️', sport:'🏅', food:'🍲', people:'🤝', gear:'🎒', other:'✨' };
+const topicLabel = k => `${TOPIC_EMOJI[k] || ''} ${t('topic_' + k)}`;
+const pick = o => (o && (o[LK[lang]] || o.zh || o.ru || o.kk)) || '';
+let articles = [], coverPool = {}, circleTab = 'featured', currentArticleId = null;
+const BUILTIN_POOL = {
+  nature: [...COVERS.hiking, ...COVERS.camping].map(coverUrl),
+  sport: [...COVERS.football, ...COVERS.basketball, ...COVERS.racket, ...COVERS.cycling].map(coverUrl)
+};
+function poolFor(topic) {
+  const own = [...(coverPool[topic] || []), ...(BUILTIN_POOL[topic] || [])];
+  const rest = [...Object.values(coverPool).flat(), ...BUILTIN_POOL.nature, ...BUILTIN_POOL.sport];
+  return [...new Set([...own, ...rest])];
+}
+function artCoverFallback(img, topic, seed) {
+  const pool = poolFor(topic), tried = +(img.dataset.fb || 0);
+  if (!pool.length || tried >= Math.min(pool.length, 8)) { img.style.display = 'none'; return; }
+  img.dataset.fb = tried + 1;
+  const h = [...String(seed)].reduce((x, c) => (x * 31 + c.charCodeAt(0)) | 0, 0);
+  img.src = pool[(Math.abs(h) + tried) % pool.length];
+}
+const artImg = (a, cls) => `<img src="${esc(a.cover || poolFor(a.topic)[0] || '')}" onerror="artCoverFallback(this,'${a.topic}','${a.id}')" alt="" class="${cls}">`;
+const fmtDay = ms => new Date(ms).toLocaleDateString(LOCALES[lang], { year:'numeric', month:'short', day:'numeric' });
+
+function renderCircleTabs() {
+  const box = $('circle-tabs');
+  box.classList.toggle('hidden', !CONFIG.USER_FEED); $('circle-title').classList.toggle('hidden', CONFIG.USER_FEED);
+  if (CONFIG.USER_FEED) box.innerHTML = [['featured','tab_featured'],['feed','tab_feed']].map(([v, k]) => `<button onclick="setCircleTab('${v}')" class="px-3 py-1 rounded-lg ${circleTab === v ? 'bg-white text-[#059669]' : 'text-slate-500'}">${t(k)}</button>`).join('');
+  $('write-article-btn').classList.toggle('hidden', !(me && me.admin));
+}
+function setCircleTab(v) { circleTab = v; renderCircle(); }
+async function renderCircle() {
+  renderCircleTabs();
+  const feat = circleTab === 'featured' || !CONFIG.USER_FEED;
+  $('circle-featured').classList.toggle('hidden', !feat); $('circle-social').classList.toggle('hidden', feat);
+  if (feat) await renderFeatured(); else await renderFeed();
+}
+let artLoaded = false;
+async function renderFeatured() {
+  if (artLoaded) drawFeatured();
+  try { articles = await api.articles(); } catch(e) { articles = []; }
+  artLoaded = true; drawFeatured();
+}
+function drawFeatured() {
+  const box = $('circle-featured');
+  if (!articles.length) { box.innerHTML = `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400 border border-slate-100">${t('artEmpty')}</div>`; return; }
+  const [hero, ...rest] = articles;
+  box.innerHTML = `<article onclick="openArticle('${hero.id}')" class="bg-white rounded-3xl overflow-hidden border border-slate-100 cursor-pointer active:scale-[0.99] transition">
+      <div class="h-52 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(hero, 'w-full h-full object-cover')}
+        <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent p-4 flex flex-col justify-end text-white">
+          <span class="self-start px-2.5 py-0.5 rounded-full bg-black/45 text-[11px] font-bold mb-1.5">${topicLabel(hero.topic)}</span>
+          <h3 class="text-lg font-extrabold leading-snug">${esc(pick(hero.title))}</h3></div></div>
+      <p class="p-3.5 text-xs text-slate-600 leading-relaxed">${esc(pick(hero.summary))}</p></article>
+    <div class="grid grid-cols-2 gap-3">${rest.map(a => `<article onclick="openArticle('${a.id}')" class="bg-white rounded-2xl overflow-hidden border border-slate-100 cursor-pointer active:scale-[0.98] transition">
+      <div class="h-28 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(a, 'w-full h-full object-cover')}<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/45 text-white text-[10px] font-bold">${topicLabel(a.topic)}</span></div>
+      <div class="p-2.5"><h4 class="text-xs font-extrabold text-slate-900 leading-snug line-clamp-2">${esc(pick(a.title))}</h4><span class="text-[10px] text-slate-400">${esc(fmtDay(a.at))}</span></div></article>`).join('')}</div>`;
+}
+function openArticle(id) { currentArticleId = id; switchTab('article'); renderArticle(id); }
+function renderArticle(id) {
+  const a = articles.find(x => x.id === id), box = $('view-article'); if (!a) { switchTab('circle'); return; }
+  const paras = pick(a.body).split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => p.startsWith('img:')
+    ? `<img src="${esc(p.slice(4).trim())}" loading="lazy" onerror="this.style.display='none'" alt="" class="w-full rounded-2xl">`
+    : `<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap break-words">${esc(p)}</p>`).join('');
+  box.innerHTML = `<div class="h-56 relative bg-gradient-to-br from-emerald-600 to-teal-800">${artImg(a, 'w-full h-full object-cover')}
+      <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/20 p-4 flex flex-col justify-between text-white">
+        <button onclick="switchTab('circle')" class="w-9 h-9 rounded-full bg-black/45 flex items-center justify-center font-bold">←</button>
+        <span class="self-start px-2.5 py-0.5 rounded-full bg-black/45 text-[11px] font-bold">${topicLabel(a.topic)}</span></div></div>
+    <div class="px-4 pt-4 space-y-3.5">
+      <h1 class="text-xl font-extrabold text-slate-900 leading-snug">${esc(pick(a.title))}</h1>
+      <div class="text-[11px] text-slate-400">${esc(fmtDay(a.at))}</div>
+      ${paras}
+      ${a.city ? `<button onclick="goCity('${a.city}')" class="w-full py-3.5 rounded-2xl bg-[#F97316] text-white font-extrabold text-sm shadow-lg shadow-orange-200">${esc(t('artRelated', { city:cityLabel(a.city) }))}</button>` : ''}
+      ${me && me.admin ? `<div class="flex gap-2 pt-1"><button onclick="openEditor('${a.id}')" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">${t('editArticle')}</button><button onclick="deleteArticleUi('${a.id}')" class="flex-1 py-2.5 rounded-xl border-2 border-rose-200 text-rose-600 text-xs font-bold">${t('delArticle')}</button></div>` : ''}
+    </div>`;
+}
+function goCity(c) { $('city-filter').value = c; switchTab('discover'); }
+async function deleteArticleUi(id) {
+  if (!confirm(t('delArticleConfirm'))) return;
+  try { await api.deleteArticle(id); articles = articles.filter(x => x.id !== id); toast(t('t_artdel')); switchTab('circle'); } catch(e) { toast(t('t_err')); }
+}
+
+// ---- 编辑器（仅管理员） ----
+let edId = null, edData = null, edLang = 0, edPoolOpen = false, edAddPool = true, edPoolList = [];
+function openEditor(id) {
+  if (!(me && me.admin)) return toast(t('t_err'));
+  edId = id || null; const a = id ? articles.find(x => x.id === id) : null;
+  edData = a ? { topic:a.topic, city:a.city || '', cover:a.cover || '', title:{ ...a.title }, summary:{ ...a.summary }, body:{ ...a.body } } : { topic:'nature', city:'', cover:'', title:{}, summary:{}, body:{} };
+  edLang = lang; edPoolOpen = false; switchTab('editor'); renderEditor();
+}
+function edCollect() {
+  if (!$('ed-title')) return; const k = LK[edLang];
+  edData.title[k] = $('ed-title').value.trim(); edData.summary[k] = $('ed-summary').value.trim(); edData.body[k] = $('ed-body').value.trim();
+  edData.topic = $('ed-topic').value; edData.city = $('ed-city').value; edData.cover = $('ed-cover').value.trim();
+}
+function edSetLang(i) { edCollect(); edLang = i; renderEditor(); }
+function edRefresh() { edCollect(); renderEditor(); }
+function edTogglePool() { edCollect(); edPoolOpen = !edPoolOpen; renderEditor(); }
+function edPickCover(i) { edCollect(); edData.cover = edPoolList[i]; renderEditor(); }
+async function edUpload(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { edCollect(); edData.cover = await uploadImage(f); renderEditor(); } catch(err) { toast(t('t_err')); }
+}
+function renderEditor() {
+  const box = $('view-editor'), k = LK[edLang]; edPoolList = poolFor(edData.topic).slice(0, 24);
+  const inp = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#059669]';
+  box.innerHTML = `<div class="flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">${t(edId ? 'editArticle' : 'writeArticle')}</h2><button onclick="switchTab('circle')" class="text-xs text-slate-600 bg-slate-200/70 px-3 py-1.5 rounded-xl font-bold">${t('cancel')}</button></div>
+    <div class="bg-white p-4 rounded-3xl border border-slate-100 space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artTopic')}</label><select id="ed-topic" onchange="edRefresh()" class="${inp} bg-white">${TOPICS.map(x => `<option value="${x}" ${x === edData.topic ? 'selected' : ''}>${esc(topicLabel(x))}</option>`).join('')}</select></div>
+        <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artCity')}</label><select id="ed-city" class="${inp} bg-white"><option value="">${t('artNoCity')}</option>${CITIES.map(c => `<option value="${c}" ${c === edData.city ? 'selected' : ''}>${esc(cityLabel(c))}</option>`).join('')}</select></div>
+      </div>
+      <div class="space-y-2"><label class="block text-xs font-bold text-slate-700">${t('artCover')}</label>
+        ${edData.cover ? `<img src="${esc(edData.cover)}" onerror="this.style.display='none'" alt="" class="w-full h-40 object-cover rounded-2xl">` : ''}
+        <input id="ed-cover" value="${esc(edData.cover)}" placeholder="${esc(t('artCoverPaste'))}" class="${inp} text-xs">
+        <div class="flex gap-2"><button type="button" onclick="edTogglePool()" class="flex-1 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">${t('artCoverPool')}</button>
+          <label class="flex-1 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 text-center cursor-pointer">📷 ${t('artCoverUpload')}<input type="file" accept="image/*" onchange="edUpload(event)" class="hidden"></label></div>
+        ${edPoolOpen ? `<div class="grid grid-cols-4 gap-1.5">${edPoolList.map((u, i) => `<img src="${esc(u)}" onclick="edPickCover(${i})" onerror="this.style.display='none'" alt="" class="w-full h-16 object-cover rounded-lg cursor-pointer ${u === edData.cover ? 'ring-2 ring-[#059669]' : ''}">`).join('')}</div>` : ''}
+        <label class="flex items-start gap-2 text-[11px] text-slate-600"><input type="checkbox" ${edAddPool ? 'checked' : ''} onchange="edAddPool=this.checked" class="mt-0.5 accent-[#059669]">${t('artAddPool')}</label>
+      </div>
+      <div class="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold w-fit">${['中','RU','KZ'].map((l, i) => `<button onclick="edSetLang(${i})" class="px-3 py-1 rounded-lg ${i === edLang ? 'bg-white text-[#059669]' : 'text-slate-500'}">${l}${(edData.title[LK[i]] || '') ? ' ✓' : ''}</button>`).join('')}</div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artTitle')}</label><input id="ed-title" maxlength="120" value="${esc(edData.title[k] || '')}" class="${inp}"></div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artSummary')}</label><textarea id="ed-summary" rows="2" maxlength="300" class="${inp}">${esc(edData.summary[k] || '')}</textarea></div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artBody')}</label><textarea id="ed-body" rows="10" class="${inp}">${esc(edData.body[k] || '')}</textarea></div>
+    </div>
+    <button onclick="edSave()" class="w-full py-3.5 rounded-2xl bg-[#F97316] hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg shadow-orange-200">${t('artSave')}</button>`;
+}
+async function edSave() {
+  edCollect();
+  if (!Object.values(edData.title).some(Boolean)) return toast(t('artNeedTitle'));
+  const cover = edData.cover || poolFor(edData.topic)[0] || '';
+  try {
+    await api.saveArticle({ id:edId, topic:edData.topic, city:edData.city, cover, title:edData.title, summary:edData.summary, body:edData.body });
+    if (edAddPool && /^https?:\/\//.test(cover) && !(coverPool[edData.topic] || []).includes(cover) && !poolFor(edData.topic).includes(cover)) {
+      await api.addPool(edData.topic, cover); (coverPool[edData.topic] = coverPool[edData.topic] || []).push(cover);
+    }
+    articles = await api.articles(); toast(t('t_artsaved')); switchTab('circle');
+  } catch(e) { toast(t('t_err')); }
+}
+
+// ================= 启动 =================
+(async function boot() {
+  try { lang = parseInt(localStorage.getItem('bg_lang') || '0', 10) || 0; } catch(e){}
+  buildCatRadios();
+  applyI18n();
+  resetCreateDefaults();
+  try { await api.init(); await api.loadMyParts(); activities = await api.list(); } catch(e) { toast(t('t_err')); }
+  try { (await api.pool()).forEach(p => (coverPool[p.topic] = coverPool[p.topic] || []).push(p.url)); } catch(e) {}
+  switchTab('discover');
+  setInterval(() => { if (me && !document.hidden) refreshBadge(); }, 60000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
