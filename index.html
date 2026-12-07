@@ -1554,6 +1554,18 @@ function edCollect() {
   edData.title[k] = $('ed-title').value.trim(); edData.summary[k] = $('ed-summary').value.trim(); edData.body[k] = $('ed-body').value.trim();
   edData.topic = $('ed-topic').value; edData.city = $('ed-city').value; edData.cover = normImg($('ed-cover').value);
 }
+function edInsertAtCursor(txt) {
+  const ta = $('ed-body'), v = ta.value, p = ta.selectionStart ?? v.length;
+  const pre = v.slice(0, p), post = v.slice(p);
+  const ins = (pre && !pre.endsWith('\n\n') ? (pre.endsWith('\n') ? '\n' : '\n\n') : '') + txt + '\n\n';
+  ta.value = pre + ins + post; ta.focus(); ta.selectionStart = ta.selectionEnd = (pre + ins).length;
+}
+function edInsertLink() { $('ed-link-row').classList.toggle('hidden'); if (!$('ed-link-row').classList.contains('hidden')) $('ed-link').focus(); }
+function edInsertLinkOk() { const u = normImg($('ed-link').value); if (!/^https?:\/\//.test(u)) return toast(t('t_err')); edInsertAtCursor('img:' + u); $('ed-link').value = ''; $('ed-link-row').classList.add('hidden'); }
+async function edInsertUpload(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { toast(t('uploading')); edInsertAtCursor('img:' + await uploadImage(f)); } catch(err) { toast(errMsg(err)); }
+}
 function edSetLang(i) { edCollect(); edLang = i; renderEditor(); }
 function edRefresh() { edCollect(); renderEditor(); }
 function edTogglePool() { edCollect(); edPoolOpen = !edPoolOpen; renderEditor(); }
@@ -1582,7 +1594,10 @@ function renderEditor() {
       <div class="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold w-fit">${['中','RU','KZ'].map((l, i) => `<button onclick="edSetLang(${i})" class="px-3 py-1 rounded-lg ${i === edLang ? 'bg-white text-[#059669]' : 'text-slate-500'}">${l}${(edData.title[LK[i]] || '') ? ' ✓' : ''}</button>`).join('')}</div>
       <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artTitle')}</label><input id="ed-title" maxlength="120" value="${esc(edData.title[k] || '')}" class="${inp}"></div>
       <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artSummary')}</label><textarea id="ed-summary" rows="2" maxlength="300" class="${inp}">${esc(edData.summary[k] || '')}</textarea></div>
-      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artBody')}</label><textarea id="ed-body" rows="10" class="${inp}">${esc(edData.body[k] || '')}</textarea></div>
+      <div><label class="block text-xs font-bold text-slate-700 mb-1">${t('artBody')}</label><textarea id="ed-body" rows="10" class="${inp}">${esc(edData.body[k] || '')}</textarea>
+        <div class="flex gap-2 mt-2"><label class="flex-1 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 text-center cursor-pointer">📷 ${t('edInsUpload')}<input type="file" accept="image/*" onchange="edInsertUpload(event)" class="hidden"></label>
+          <button type="button" onclick="edInsertLink()" class="flex-1 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">🔗 ${t('edInsLink')}</button></div>
+        <div id="ed-link-row" class="hidden flex gap-2 mt-2"><input id="ed-link" placeholder="${esc(t('artCoverPaste'))}" class="${inp} text-xs"><button type="button" onclick="edInsertLinkOk()" class="px-3 rounded-xl bg-[#059669] text-white text-xs font-bold whitespace-nowrap">${t('edInsOk')}</button></div></div>
     </div>
     <button onclick="edSave()" class="w-full py-3.5 rounded-2xl bg-[#F97316] hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg shadow-orange-200">${t('artSave')}</button>`;
 }
