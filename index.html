@@ -1243,7 +1243,7 @@ function renderProfile() {
         </div>
         <div class="flex flex-col gap-1.5 items-end"><button onclick="logout()" class="text-[10px] font-bold bg-white/20 px-2.5 py-1.5 rounded-lg">${t('logout')}</button><button onclick="openProfEditor()" class="text-[10px] font-extrabold bg-white text-[#059669] px-2.5 py-1.5 rounded-lg">✎ ${t('editProfile')}</button></div>
       </div>
-      <div class="flex items-center gap-2"><input id="ig-input" value="${esc(me.instagram)}" maxlength="40" placeholder="${esc(t('igLabel'))}" class="flex-1 px-3 py-2 rounded-xl text-xs text-slate-900"><button onclick="saveIG()" class="px-3 py-2 rounded-xl bg-white text-[#059669] text-xs font-extrabold">${t('save')}</button></div>
+       <div class="flex items-center gap-2"><input id="ig-input" value="${esc(me.instagram)}" maxlength="40" placeholder="${esc(t('igLabel'))}" class="flex-1 px-3 py-2 rounded-xl text-xs text-slate-900"><button onclick="saveIG()" class="px-3 py-2 rounded-xl bg-white text-[#059669] text-xs font-extrabold">${t('save')}</button></div>
     </div>`;
 }
 async function saveIG() {
@@ -1284,7 +1284,7 @@ async function refreshBadge() {
 }
 const fmtTime = ms => new Date(ms).toLocaleString(LOCALES[lang], { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' });
 
-// ---- 消息 ----
+  // ---- 消息 ----
 const N_ICON = { new_request:'🙋', approved:'✅', rejected:'❌', locked:'🔒', cancelled:'⚠️', receipt:'🧾', left:'🚪', welcome:'👋' };
 async function renderInbox() {
   const box = $('inbox-list');
@@ -1352,7 +1352,7 @@ function refreshView() {
   else switchTab(currentView === 'detail' ? 'discover' : currentView);
 }
 
-// ================= 用户名片 =================
+  // ================= 用户名片 =================
 const LANGS = { kk:['🇰🇿','KZ'], ru:['🇷🇺','RU'], en:['🇬🇧','EN'], zh:['🇨🇳','CN'], uz:['🇺🇿','UZ'], ky:['🇰🇬','KG'], tg:['🇹🇯','TJ'], tk:['🇹🇲','TM'] };
 const AGES = ['18-24','25-34','35-44','45+'], LEVELS = ['beginner','mid','adv'];
 const HOBBIES = ['football','basketball','running','hiking','cycling','camping','badminton','swimming','yoga','travel','photo','music'];
@@ -1450,7 +1450,7 @@ async function saveProfEditor() {
   try { await api.saveProfile({ ...pe }); closeProfEditor(); toast(t('t_saved')); activities = await api.list(); renderProfile(); } catch(e) { toast(errMsg(e)); }
 }
 
-// ================= 精选文章 =================
+  // ================= 精选文章 =================
 const LK = ['zh', 'ru', 'kk'];
 const TOPICS = ['nature','travel','city','sport','food','people','gear','other'];
 const TOPIC_EMOJI = { nature:'🏔️', travel:'✈️', city:'🏙️', sport:'🏅', food:'🍲', people:'🤝', gear:'🎒', other:'✨' };
@@ -1541,7 +1541,7 @@ async function deleteArticleUi(id) {
   try { await api.deleteArticle(id); articles = articles.filter(x => x.id !== id); toast(t('t_artdel')); switchTab('circle'); } catch(e) { toast(t('t_err')); }
 }
 
-// ---- 编辑器（仅管理员） ----
+ // ---- 编辑器（仅管理员） ----
 let edId = null, edData = null, edLang = 0, edPoolOpen = false, edAddPool = true, edPoolList = [];
 function openEditor(id) {
   if (!(me && me.admin)) return toast(t('t_err'));
@@ -1630,3 +1630,4 @@ async function edSave() {
 </script>
 </body>
 </html>
+ 
