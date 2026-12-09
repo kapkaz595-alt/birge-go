@@ -417,7 +417,7 @@ function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.documentElement.lang = ['zh-CN','ru','kk'][lang];
   [0,1,2].forEach(i => $('lang-'+i).className = 'px-2.5 py-1 rounded-lg ' + (i===lang ? 'bg-white text-[#059669]' : 'text-slate-500'));
-  $('create-title').placeholder = ['例如：周五晚 Astana Arena 5v5 缺 2 人','Напр.: пятница, 5v5 в Astana Arena, нужно 2 игрока','Мыс.: жұма, Astana Arena 5v5, 2 адам керек'][lang];
+  $('create-title').placeholder = ['例如：周五晚 Astana Arena（赛制和还差几人会自动补上）','Напр.: пятница, Astana Arena (формат и число мест добавятся сами)','Мыс.: жұма, Astana Arena (формат және орын саны өзі қосылады)'][lang];
   $('create-meeting').placeholder = ['例如：Astana Arena 3 号门','Напр.: Astana Arena, вход 3','Мыс.: Astana Arena, 3-кіреберіс'][lang];
   $('join-contact').placeholder = '@username / +7 ...';
   fillCities(); renderPills(); buildCatRadios(); renderGear(); renderFilterChips();
@@ -450,10 +450,23 @@ function askConfirm(msg) {
     m.classList.remove('hidden');
   });
 }
+// ---- 标题自动补：赛制 + 还差几人 ----
+function displayTitle(a) {
+  const base = String(a.title || '')
+    .replace(/\b\d{1,2}\s*v\s*\d{1,2}\b/gi, '')
+    .replace(/(缺|还差|差)\s*\d+\s*(人|位|个)?/g, '')
+    .replace(/(нужн[оы]|не хватает|ищем)\s*\d+(\s*(игрок\w*|чел\w*))?/gi, '')
+    .replace(/\d+\s*адам\s*керек/gi, '')
+    .replace(/[\s·,，、\-—]+$/g, '').replace(/\s{2,}/g, ' ').trim() || String(a.title || '');
+  const left = Math.max(0, (a.maxPeople || 0) - (a.joinedCount || 0));
+  const fmt = a.format ? (a.format === 'dbl' ? t('fmt_dbl') : a.format) : '';
+  const rest = left > 0 ? t('titleLeft', { n:left }) : t('titleFull');
+  return [base, fmt, rest].filter(Boolean).join(' ');
+}
 // ---- 分享 ----
 let shareAct = null;
 const shareUrl = a => location.origin + location.pathname + '?a=' + encodeURIComponent(a.id);
-const shareMsg = a => `${a.title}\n📍 ${cityLabel(a.city)} · ${fmtDate(a.startsAt)}\n${t('shareJoin')}`;
+const shareMsg = a => `${displayTitle(a)}\n📍 ${cityLabel(a.city)} · ${fmtDate(a.startsAt)}\n${t('shareJoin')}`;
 function openShare(id, fresh) {
   const a = activities.find(x => x.id === id); if (!a) return; shareAct = a;
   $('share-title').textContent = t(fresh ? 'shareFresh' : 'shareTitle'); $('share-sub').textContent = t('shareSub');
@@ -466,7 +479,7 @@ async function shareTo(kind) {
   const a = shareAct; if (!a) return; const url = shareUrl(a), text = shareMsg(a);
   if (kind === 'tg') window.open('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text), '_blank');
   else if (kind === 'wa') window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank');
-  else if (kind === 'native') { try { await navigator.share({ title:a.title, text, url }); } catch(e) {} }
+  else if (kind === 'native') { try { await navigator.share({ title:displayTitle(a), text, url }); } catch(e) {} }
   else {
     try { await navigator.clipboard.writeText(text + '\n' + url); }
     catch(e) { const ta = document.createElement('textarea'); ta.value = text + '\n' + url; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch(_) {} ta.remove(); }
@@ -854,7 +867,7 @@ function cardHTML(a, preview) {
     </div>
     <div class="p-4 space-y-3">
       <div class="flex items-start justify-between gap-2">
-        <h3 class="font-extrabold text-slate-900 text-[15px] leading-snug flex-1">${esc(a.title)}</h3>
+        <h3 class="font-extrabold text-slate-900 text-[15px] leading-snug flex-1">${esc(displayTitle(a))}</h3>
         <span class="shrink-0 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold ${zero ? 'text-emerald-700 bg-emerald-50 border-emerald-200/70' : 'text-orange-700 bg-orange-50 border-orange-200/70'}">${costLabel(a)}</span>
       </div>
       ${a.prepay ? `<span class="inline-block text-[10px] font-extrabold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-lg">🔒 ${esc(t('f_prepay'))}</span>` : ''}
@@ -983,7 +996,7 @@ async function openDetail(id) {
           <button onclick="openShare('${a.id}')" class="w-9 h-9 rounded-full bg-black/45 flex items-center justify-center text-base" aria-label="share">📤</button></div>
         </div>
         <div><span class="inline-block px-2.5 py-0.5 rounded-full bg-white text-slate-900 text-[11px] font-extrabold mb-1.5">${esc(badgeText(a))}</span>${a.womenOnly ? ' <span class="inline-block px-2.5 py-0.5 rounded-full bg-pink-500 text-white text-[11px] font-extrabold mb-1.5">♀ '+t('womenOnly')+'</span>' : ''}
-          <h1 class="text-lg font-extrabold leading-snug">${esc(a.title)}</h1></div>
+          <h1 class="text-lg font-extrabold leading-snug">${esc(displayTitle(a))}</h1></div>
       </div>
     </div>
     <div class="px-4 -mt-3 relative z-10 space-y-4">
@@ -1238,12 +1251,12 @@ function renderProfile() {
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3 cursor-pointer" onclick="showCard(me)">
           ${avatarHtml(me, 'w-12 h-12 rounded-2xl text-lg border-2 border-white/70')}
-          <div><div class="flex items-center gap-1.5 flex-wrap"><h2 class="text-base font-extrabold">${esc(me.name)}</h2>${genderIcon(me.gender, true)}${me.tgVerified ? `<span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">✓ ${t('tgVerified')}</span>` : ''}</div>
+           <div><div class="flex items-center gap-1.5 flex-wrap"><h2 class="text-base font-extrabold">${esc(me.name)}</h2>${genderIcon(me.gender, true)}${me.tgVerified ? `<span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">✓ ${t('tgVerified')}</span>` : ''}</div>
             <p class="text-xs text-emerald-100 mt-0.5">${t('attended')} ${me.attended} · ${t('noShow')} ${me.noShows} (${rate}%)</p></div>
         </div>
         <div class="flex flex-col gap-1.5 items-end"><button onclick="logout()" class="text-[10px] font-bold bg-white/20 px-2.5 py-1.5 rounded-lg">${t('logout')}</button><button onclick="openProfEditor()" class="text-[10px] font-extrabold bg-white text-[#059669] px-2.5 py-1.5 rounded-lg">✎ ${t('editProfile')}</button></div>
       </div>
-       <div class="flex items-center gap-2"><input id="ig-input" value="${esc(me.instagram)}" maxlength="40" placeholder="${esc(t('igLabel'))}" class="flex-1 px-3 py-2 rounded-xl text-xs text-slate-900"><button onclick="saveIG()" class="px-3 py-2 rounded-xl bg-white text-[#059669] text-xs font-extrabold">${t('save')}</button></div>
+      <div class="flex items-center gap-2"><input id="ig-input" value="${esc(me.instagram)}" maxlength="40" placeholder="${esc(t('igLabel'))}" class="flex-1 px-3 py-2 rounded-xl text-xs text-slate-900"><button onclick="saveIG()" class="px-3 py-2 rounded-xl bg-white text-[#059669] text-xs font-extrabold">${t('save')}</button></div>
     </div>`;
 }
 async function saveIG() {
@@ -1260,7 +1273,7 @@ function renderMyTrips() {
     return `<div onclick="openDetail('${a.id}')" class="bg-white rounded-3xl p-3.5 border border-slate-100 flex items-center gap-3 cursor-pointer hover:border-emerald-300">
       ${a.cover ? `<img src="${esc(a.cover)}" onerror="coverFallback(this,'${a.category}','${a.id}')" alt="" class="w-16 h-16 rounded-2xl object-cover shrink-0">` : ''}
       <div class="flex-1 min-w-0 space-y-1"><div class="flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${tag[1]}">${tag[0]}</span><span class="text-[11px] text-slate-400">${esc(cityLabel(a.city))} · ${esc(fmtDate(a.startsAt))}</span></div>
-        <h4 class="text-xs font-extrabold text-slate-900 truncate">${esc(a.title)}</h4><p class="text-[11px] text-slate-500">${a.joinedCount}/${a.maxPeople} ${t('people')} · ${costLabel(a)}</p></div><span class="text-slate-400 font-bold">→</span></div>`;
+        <h4 class="text-xs font-extrabold text-slate-900 truncate">${esc(displayTitle(a))}</h4><p class="text-[11px] text-slate-500">${a.joinedCount}/${a.maxPeople} ${t('people')} · ${costLabel(a)}</p></div><span class="text-slate-400 font-bold">→</span></div>`;
   }).join('') : `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400 border border-slate-100">${t('noTrips')}</div>`;
 }
 const TABS = ['discover','detail','create','trips','circle','inbox','article','editor'];
@@ -1284,7 +1297,7 @@ async function refreshBadge() {
 }
 const fmtTime = ms => new Date(ms).toLocaleString(LOCALES[lang], { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' });
 
-  // ---- 消息 ----
+// ---- 消息 ----
 const N_ICON = { new_request:'🙋', approved:'✅', rejected:'❌', locked:'🔒', cancelled:'⚠️', receipt:'🧾', left:'🚪', welcome:'👋' };
 async function renderInbox() {
   const box = $('inbox-list');
@@ -1450,7 +1463,7 @@ async function saveProfEditor() {
   try { await api.saveProfile({ ...pe }); closeProfEditor(); toast(t('t_saved')); activities = await api.list(); renderProfile(); } catch(e) { toast(errMsg(e)); }
 }
 
-  // ================= 精选文章 =================
+// ================= 精选文章 =================
 const LK = ['zh', 'ru', 'kk'];
 const TOPICS = ['nature','travel','city','sport','food','people','gear','other'];
 const TOPIC_EMOJI = { nature:'🏔️', travel:'✈️', city:'🏙️', sport:'🏅', food:'🍲', people:'🤝', gear:'🎒', other:'✨' };
@@ -1541,7 +1554,7 @@ async function deleteArticleUi(id) {
   try { await api.deleteArticle(id); articles = articles.filter(x => x.id !== id); toast(t('t_artdel')); switchTab('circle'); } catch(e) { toast(t('t_err')); }
 }
 
- // ---- 编辑器（仅管理员） ----
+  // ---- 编辑器（仅管理员） ----
 let edId = null, edData = null, edLang = 0, edPoolOpen = false, edAddPool = true, edPoolList = [];
 function openEditor(id) {
   if (!(me && me.admin)) return toast(t('t_err'));
@@ -1630,4 +1643,3 @@ async function edSave() {
 </script>
 </body>
 </html>
- 
