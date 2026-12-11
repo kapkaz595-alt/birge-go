@@ -81,6 +81,7 @@
   </div>
   <div id="activities-list" class="space-y-4 pb-4"></div>
   <footer class="pt-4 pb-2 text-center text-[11px] text-slate-400"><a href="terms-of-service.html" target="_blank" class="underline text-[#059669]" data-i18n="lnkTerms"></a> · <a href="community-guidelines.html" target="_blank" class="underline text-[#059669]" data-i18n="lnkRules"></a> · <a href="privacy-policy.html" target="_blank" class="underline text-[#059669]" data-i18n="lnkPrivacy"></a></footer>
+  <p class="text-center text-[10px] text-slate-300 pb-2">v2026.12.11</p>
 </main>
 
 <section id="view-detail" class="hidden flex-1 bg-[#F8FAFC] pb-24"></section>
@@ -944,7 +945,8 @@ const wIcon = c => c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' 
 async function loadWeather(a) {
   const box = $('weather-box'); if (!box) return;
   const days = (new Date(a.startsAt) - Date.now()) / 864e5, xy = CITY_XY[a.city];
-  if (!xy || days < 0 || days > 15) return;
+  if (!xy || days < 0) return;
+  if (days > 15) { box.innerHTML = `<p class="text-[11px] text-slate-400">🌤️ ${t('weatherLater')}</p>`; return; }
   try {
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${xy[0]}&longitude=${xy[1]}&hourly=temperature_2m,precipitation_probability,weathercode,windspeed_10m&forecast_days=16&timezone=auto`);
     const j = await r.json(), h = j.hourly; if (!h) return;
@@ -953,7 +955,7 @@ async function loadWeather(a) {
     const temp = Math.round(h.temperature_2m[best]), rain = h.precipitation_probability[best], wind = Math.round(h.windspeed_10m[best]);
     if ($('weather-box')) $('weather-box').innerHTML = `<div class="flex items-center gap-3 bg-sky-50 border border-sky-100 rounded-2xl px-3.5 py-2.5"><span class="text-2xl">${wIcon(h.weathercode[best])}</span>
       <div class="flex-1"><div class="text-xs font-extrabold text-slate-800">${t('weatherAt')} ${temp}°C</div><div class="text-[11px] text-slate-500">${t('rainP')} ${rain ?? 0}% · ${t('windS')} ${wind} km/h</div></div></div>`;
-  } catch(e) {}
+  } catch(e) { if ($('weather-box')) $('weather-box').innerHTML = `<p class="text-[11px] text-slate-400">🌤️ ${t('weatherFail')}</p>`; }
 }
 async function openDetail(id) {
   currentDetailId = id; currentView = 'detail';
