@@ -380,7 +380,7 @@ const CONFIG = {
   TURNSTILE_SITEKEY: '0x4AAAAAAGivJmrvJXac2Nrf',      // Cloudflare Turnstile site key（空=不启用）
   TELEGRAM_BOT: 'BirgeGoKZ_bot',           // Telegram bot 用户名（不带@）
   UPLOAD_URL: 'https://birgego-upload.kapkaz595.workers.dev',             // Cloudflare R2 上传 Worker 地址
-  LATE_HOURS: 24,             // 开场前多少小时内退出记爽约
+  LATE_HOURS: 12,             // 开场前多少小时内退出记爽约
   MAX_WEEKLY: 2,
   MAX_PEOPLE: 10,
   USER_FEED: false             // true = 圈子里开放用户动态
@@ -432,7 +432,7 @@ function setLang(i) {
 function profToObj(r) {
   return { name:r.display_name, avatar:r.avatar_url, attended:r.attended || 0, noShows:r.no_shows || 0, instagram:r.instagram || '', tgVerified:r.telegram_verified,
     realName:r.real_name || '', gender:r.gender || '', genderAt:r.gender_changed_at ? new Date(r.gender_changed_at).getTime() : 0, ageRange:r.age_range || '', level:r.level || '', hasCar:!!r.has_car, hasGear:!!r.has_gear,
-    hobbies:r.hobbies || [], bio:r.bio || '', langs:r.langs || [] };
+    hobbies:r.hobbies || [], bio:r.bio || '', langs:r.langs || [], id:r.id };
 }
 let me = null;            // {id,name,avatar,attended,noShows,instagram,tgVerified}
 let activities = [];
@@ -464,7 +464,7 @@ function displayTitle(a) {
   return [base, fmt, rest].filter(Boolean).join(' ');
 }
 // ---- 分享 ----
-let shareAct = null;
+let shareAct = null, myFollows = new Set();
 const shareUrl = a => location.origin + location.pathname + '?a=' + encodeURIComponent(a.id);
 const shareMsg = a => `${displayTitle(a)}\n📍 ${cityLabel(a.city)} · ${fmtDate(a.startsAt)}\n${t('shareJoin')}`;
 function openShare(id, fresh) {
@@ -577,7 +577,7 @@ const api = {
   async list() {
     if (DEMO) { demo.acts.forEach(a => { a.joinedCount = demo.computeJoined(a); a.host = a.hostId==='me' ? {...(me||{name:'Dastan K.',attended:0,noShows:0})} : demo.hosts[a.hostId]; }); return demo.acts.slice().sort((a,b)=>new Date(a.startsAt)-new Date(b.startsAt)); }
     const { data, error } = await sb.from('activities')
-      .select('*, host:profiles!activities_host_id_fkey(display_name,avatar_url,attended,no_shows,instagram,telegram_verified,real_name,gender,age_range,level,has_car,has_gear,hobbies,bio,langs)')
+      .select('*, host:profiles!activities_host_id_fkey(id,display_name,avatar_url,attended,no_shows,instagram,telegram_verified,real_name,gender,age_range,level,has_car,has_gear,hobbies,bio,langs)')
       .eq('status','open').gte('starts_at', new Date(Date.now()-6*3600e3).toISOString()).order('starts_at');
     if (error) throw error;
     return data.map(r => ({ id:r.id, hostId:r.host_id, city:r.city, category:r.category, title:r.title, startsAt:r.starts_at, meetingPoint:r.meeting_point,
@@ -678,6 +678,16 @@ const api = {
   async addPool(topic, url) {
     if (DEMO) { demo.pool.push({ topic, url }); demo.persist(); return; }
     await sb.from('cover_pool').insert({ topic, url });
+  },
+  async follows() {
+    if (!me) return [];
+    if (DEMO) { try { return JSON.parse(localStorage.getItem('bg_follows') || '[]'); } catch(e) { return []; } }
+    const { data } = await sb.from('follows').select('followee_id').eq('follower_id', me.id); return (data || []).map(x => x.followee_id);
+  },
+  async setFollow(uid, on) {
+    if (DEMO) { const l = new Set(await api.follows()); on ? l.add(uid) : l.delete(uid); try { localStorage.setItem('bg_follows', JSON.stringify([...l])); } catch(e) {} return; }
+    const { error } = on ? await sb.from('follows').insert({ follower_id:me.id, followee_id:uid }) : await sb.from('follows').delete().eq('follower_id', me.id).eq('followee_id', uid);
+    if (error) throw error;
   },
   async notifs() {
     if (!me) return [];
@@ -925,6 +935,26 @@ function renderActivities() {
 }
 
 // ================= 详情页 =================
+// ---- 地图 / 天气 ----
+const mapQuery = a => [a.meetingPoint, cityLabel(a.city)].filter(x => x && x !== '…').join(', ');
+const mapGoogle = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery(a));
+const map2gis = a => 'https://2gis.kz/search/' + encodeURIComponent(mapQuery(a));
+const CITY_XY = { Astana:[51.17,71.43], Almaty:[43.24,76.95], Shymkent:[42.32,69.59], Karaganda:[49.80,73.10], Aktobe:[50.28,57.21], Taraz:[42.90,71.37], Pavlodar:[52.29,76.97], Oskemen:[49.95,82.61], Semey:[50.41,80.23], Atyrau:[47.12,51.88], Kostanay:[53.21,63.62], Kyzylorda:[44.85,65.51], Oral:[51.23,51.37], Petropavl:[54.87,69.14], Aktau:[43.65,51.15], Turkistan:[43.30,68.25], Kokshetau:[53.28,69.38], Taldykorgan:[45.02,78.37], Temirtau:[50.06,72.96], Ekibastuz:[51.72,75.32], Zhezkazgan:[47.78,67.77], Rudny:[52.97,63.12], Burabay:[53.08,70.30] };
+const wIcon = c => c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 67 ? '🌧️' : c <= 77 ? '🌨️' : c <= 82 ? '🌧️' : c <= 86 ? '🌨️' : '⛈️';
+async function loadWeather(a) {
+  const box = $('weather-box'); if (!box) return;
+  const days = (new Date(a.startsAt) - Date.now()) / 864e5, xy = CITY_XY[a.city];
+  if (!xy || days < 0 || days > 15) return;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${xy[0]}&longitude=${xy[1]}&hourly=temperature_2m,precipitation_probability,weathercode,windspeed_10m&forecast_days=16&timezone=auto`);
+    const j = await r.json(), h = j.hourly; if (!h) return;
+    const want = new Date(a.startsAt).getTime(); let best = 0, bd = 1e18;
+    h.time.forEach((tm, i) => { const d = Math.abs(new Date(tm).getTime() - want); if (d < bd) { bd = d; best = i; } });
+    const temp = Math.round(h.temperature_2m[best]), rain = h.precipitation_probability[best], wind = Math.round(h.windspeed_10m[best]);
+    if ($('weather-box')) $('weather-box').innerHTML = `<div class="flex items-center gap-3 bg-sky-50 border border-sky-100 rounded-2xl px-3.5 py-2.5"><span class="text-2xl">${wIcon(h.weathercode[best])}</span>
+      <div class="flex-1"><div class="text-xs font-extrabold text-slate-800">${t('weatherAt')} ${temp}°C</div><div class="text-[11px] text-slate-500">${t('rainP')} ${rain ?? 0}% · ${t('windS')} ${wind} km/h</div></div></div>`;
+  } catch(e) {}
+}
 async function openDetail(id) {
   currentDetailId = id; currentView = 'detail';
   ['discover','create','trips','circle','inbox','article','editor'].forEach(v => $('view-'+v).classList.add('hidden'));
@@ -936,13 +966,14 @@ async function openDetail(id) {
     api.comments(id), unlocked ? api.contact(id) : null, isHost ? api.applicants(id) : []
   ]);
   const past = new Date(a.startsAt) < Date.now();
+  setTimeout(() => loadWeather(a), 0);
   const total = a.cost * a.joinedCount, each = a.joinedCount ? Math.round(total / a.joinedCount) : 0;
 
   let banner = '';
   if (part && !isHost) {
     const s = part.status;
-    const msg = s==='pending' ? t('st_pending') : s==='approved' ? (a.prepay ? t('st_approved_prepay') : t('st_unlocked')) : s==='paid_pending' ? t('st_paid_pending') : s==='rejected' ? t('st_rejected') : s==='locked' ? t('st_locked') : t('st_unlocked');
-    const color = s==='rejected' ? 'bg-rose-50 border-rose-200 text-rose-900' : s==='pending'||s==='paid_pending' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-[#059669]/40 text-emerald-950';
+    const msg = s==='pending' ? t('st_pending') : s==='approved' ? (a.prepay ? t('st_approved_prepay') : t('st_unlocked')) : s==='paid_pending' ? t('st_paid_pending') : (s==='rejected') ? t('st_rejected') : s==='kicked' ? t('st_kicked') : s==='locked' ? t('st_locked') : t('st_unlocked');
+    const color = (s==='rejected' || s==='kicked') ? 'bg-rose-50 border-rose-200 text-rose-900' : s==='pending'||s==='paid_pending' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-[#059669]/40 text-emerald-950';
     banner = `<div class="${color} border-2 rounded-3xl p-3.5 text-xs font-extrabold space-y-2"><p>${msg}</p>
       ${s==='approved' && a.prepay ? `<label class="block w-full text-center py-2.5 rounded-xl bg-[#059669] text-white font-bold cursor-pointer">🧾 ${t('uploadReceipt')}<input type="file" accept="image/*" class="hidden" onchange="onReceiptPicked(event,'${id}')"></label>` : ''}
       ${DEMO && (s==='pending' || s==='paid_pending') ? `<button onclick="demoApprove('${id}')" class="w-full py-2 rounded-xl bg-slate-900 text-white text-[11px] font-bold">${t('demoApprove')}</button>` : ''}</div>`;
@@ -972,6 +1003,7 @@ async function openDetail(id) {
         if (p.status==='pending') acts.push(['approved','approve','bg-[#059669] text-white'], ['rejected','reject','bg-slate-200 text-slate-700']);
         if (p.status==='paid_pending') acts.push(['locked','confirmPaid','bg-[#059669] text-white']);
         if (past && ['approved','locked'].includes(p.status)) acts.push(['attended','markAttend','bg-[#059669] text-white'], ['no_show','markNoShow','bg-rose-600 text-white']);
+        if (!past && ['approved','paid_pending','locked'].includes(p.status)) acts.push(['kicked','kickBtn','bg-rose-50 text-rose-600 border border-rose-200']);
         return `<div class="bg-slate-50 rounded-2xl p-3 space-y-2 text-xs">
           <div class="flex items-center justify-between gap-2"><div class="min-w-0"><strong class="text-slate-800">${esc(p.name)}</strong>
             <span class="block text-[10px] text-slate-500">${t('attended')} ${p.attended} · ${t('noShow')} ${p.noShows}${p.contact ? ' · ' + esc(p.contact) : ''}</span></div>
@@ -982,8 +1014,8 @@ async function openDetail(id) {
     </div>` : '';
 
   const bar = isHost ? `<div class="flex gap-2"><button disabled class="flex-1 py-3.5 rounded-2xl bg-slate-100 text-slate-500 font-extrabold text-sm">${t('youHost')}</button>${past ? '' : `<button onclick="cancelActivity('${id}')" class="px-4 py-3.5 rounded-2xl border-2 border-rose-200 text-rose-600 font-extrabold text-sm">${t('cancelBtn')}</button>`}</div>`
-    : part && part.status !== 'rejected' ? `<button onclick="leaveActivity('${id}')" class="w-full py-3.5 rounded-2xl border-2 border-rose-200 text-rose-600 font-extrabold text-sm">${t('leaveBtn')}</button>`
-    : part ? `<button disabled class="w-full py-3.5 rounded-2xl bg-slate-100 text-slate-500 font-extrabold text-sm">${t('st_rejected')}</button>`
+    : part && !['rejected','kicked'].includes(part.status) ? `<button onclick="leaveActivity('${id}')" class="w-full py-3.5 rounded-2xl border-2 border-rose-200 text-rose-600 font-extrabold text-sm">${t('leaveBtn')}</button>`
+    : part ? `<button disabled class="w-full py-3.5 rounded-2xl bg-slate-100 text-slate-500 font-extrabold text-sm">${t(part.status === 'kicked' ? 'st_kicked' : 'st_rejected')}</button>`
     : `<button onclick="openJoin('${id}')" class="w-full py-3.5 rounded-2xl bg-[#F97316] hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg shadow-orange-200">${t('applyBtn')}</button>`;
 
   $('view-detail').innerHTML = `
@@ -1008,6 +1040,8 @@ async function openDetail(id) {
         </div>
         <div class="text-xs space-y-2">
           <p class="font-bold text-slate-800">📍 ${t('d_meet')}：${esc(a.meetingPoint)}</p>
+          <div class="flex gap-2"><a href="${esc(mapGoogle(a))}" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-sky-50 text-sky-700 text-[11px] font-extrabold">🗺️ Google ${t('mapOpen')}</a><a href="${esc(map2gis(a))}" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] font-extrabold">📍 2GIS ${t('mapOpen')}</a></div>
+          <div id="weather-box"></div>
           ${a.prepay ? `<p class="font-bold text-amber-800 bg-amber-50 rounded-xl px-3 py-2">🔒 ${t('rulePrepay')}</p>` : ''}
           <p class="text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-2xl">${esc(a.desc)}</p>
         </div>
@@ -1089,6 +1123,7 @@ async function onReceiptPicked(e, id) {
   catch(err) { toast(errMsg(err)); }
 }
 async function hostSet(partId, status) {
+  if (status === 'kicked' && !(await askConfirm(t('kickConfirm')))) return;
   try { await api.setStatus(partId, status); activities = await api.list(); openDetail(currentDetailId); } catch(e) { toast(errMsg(e)); }
 }
 async function demoApprove(id) { api.demoApprove(id); await api.loadMyParts(); activities = await api.list(); openDetail(id); }
@@ -1251,7 +1286,7 @@ function renderProfile() {
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3 cursor-pointer" onclick="showCard(me)">
           ${avatarHtml(me, 'w-12 h-12 rounded-2xl text-lg border-2 border-white/70')}
-           <div><div class="flex items-center gap-1.5 flex-wrap"><h2 class="text-base font-extrabold">${esc(me.name)}</h2>${genderIcon(me.gender, true)}${me.tgVerified ? `<span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">✓ ${t('tgVerified')}</span>` : ''}</div>
+          <div><div class="flex items-center gap-1.5 flex-wrap"><h2 class="text-base font-extrabold">${esc(me.name)}</h2>${genderIcon(me.gender, true)}${me.tgVerified ? `<span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">✓ ${t('tgVerified')}</span>` : ''}</div>
             <p class="text-xs text-emerald-100 mt-0.5">${t('attended')} ${me.attended} · ${t('noShow')} ${me.noShows} (${rate}%)</p></div>
         </div>
         <div class="flex flex-col gap-1.5 items-end"><button onclick="logout()" class="text-[10px] font-bold bg-white/20 px-2.5 py-1.5 rounded-lg">${t('logout')}</button><button onclick="openProfEditor()" class="text-[10px] font-extrabold bg-white text-[#059669] px-2.5 py-1.5 rounded-lg">✎ ${t('editProfile')}</button></div>
@@ -1298,7 +1333,7 @@ async function refreshBadge() {
 const fmtTime = ms => new Date(ms).toLocaleString(LOCALES[lang], { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' });
 
 // ---- 消息 ----
-const N_ICON = { new_request:'🙋', approved:'✅', rejected:'❌', locked:'🔒', cancelled:'⚠️', receipt:'🧾', left:'🚪', welcome:'👋' };
+const N_ICON = { new_request:'🙋', approved:'✅', rejected:'❌', locked:'🔒', cancelled:'⚠️', receipt:'🧾', left:'🚪', welcome:'👋', kicked:'🚫', followed_new:'⭐', remind_24:'⏰', remind_2:'⏰' };
 async function renderInbox() {
   const box = $('inbox-list');
   if (!me) { box.innerHTML = `<div class="bg-white rounded-3xl p-6 text-center border border-slate-100 space-y-3"><p class="text-sm font-bold text-slate-700">${t('inboxLogin')}</p><button onclick="openLogin()" class="px-5 py-2.5 rounded-xl bg-[#059669] text-white text-xs font-bold">${t('loginBtn')}</button></div>`; return; }
@@ -1365,7 +1400,7 @@ function refreshView() {
   else switchTab(currentView === 'detail' ? 'discover' : currentView);
 }
 
-  // ================= 用户名片 =================
+// ================= 用户名片 =================
 const LANGS = { kk:['🇰🇿','KZ'], ru:['🇷🇺','RU'], en:['🇬🇧','EN'], zh:['🇨🇳','CN'], uz:['🇺🇿','UZ'], ky:['🇰🇬','KG'], tg:['🇹🇯','TJ'], tk:['🇹🇲','TM'] };
 const AGES = ['18-24','25-34','35-44','45+'], LEVELS = ['beginner','mid','adv'];
 const HOBBIES = ['football','basketball','running','hiking','cycling','camping','badminton','swimming','yoga','travel','photo','music'];
@@ -1401,8 +1436,13 @@ function showCard(u) {
     ${u.bio ? `<p class="mt-4 text-sm text-slate-700 leading-relaxed bg-slate-50 rounded-2xl p-3">“${esc(u.bio)}”</p>` : ''}
     ${info ? `<div class="grid grid-cols-2 gap-2 mt-3">${info}</div>` : ''}
     ${badges ? `<div class="flex flex-wrap gap-1.5 mt-3">${badges}</div>` : ''}
+    ${u.id && me && u.id !== me.id ? `<button id="follow-btn" onclick="toggleFollow('${u.id}')" class="mt-4 w-full py-3 rounded-2xl text-sm font-extrabold ${myFollows.has(u.id) ? 'bg-slate-100 text-slate-600' : 'bg-[#059669] text-white'}">${myFollows.has(u.id) ? '✓ ' + t('following') : '⭐ ' + t('followBtn')}</button>` : ''}
     ${(u.hobbies || []).length ? `<div class="mt-3"><div class="text-[11px] font-bold text-slate-500 mb-1.5">${t('hobbies')}</div><div class="flex flex-wrap gap-1.5">${u.hobbies.map(h => chip('#' + hobbyLabel(h), 'bg-emerald-50 text-[#059669]')).join('')}</div></div>` : ''}`;
   $('card-modal').classList.remove('hidden');
+}
+async function toggleFollow(uid) {
+  const on = !myFollows.has(uid);
+  try { await api.setFollow(uid, on); on ? myFollows.add(uid) : myFollows.delete(uid); toast(t(on ? 't_followed' : 't_unfollowed')); const b = $('follow-btn'); if (b) { b.className = 'mt-4 w-full py-3 rounded-2xl text-sm font-extrabold ' + (on ? 'bg-slate-100 text-slate-600' : 'bg-[#059669] text-white'); b.textContent = on ? '✓ ' + t('following') : '⭐ ' + t('followBtn'); } } catch(e) { toast(errMsg(e)); }
 }
 function closeCard() { $('card-modal').classList.add('hidden'); }
 
@@ -1554,7 +1594,7 @@ async function deleteArticleUi(id) {
   try { await api.deleteArticle(id); articles = articles.filter(x => x.id !== id); toast(t('t_artdel')); switchTab('circle'); } catch(e) { toast(t('t_err')); }
 }
 
-  // ---- 编辑器（仅管理员） ----
+// ---- 编辑器（仅管理员） ----
 let edId = null, edData = null, edLang = 0, edPoolOpen = false, edAddPool = true, edPoolList = [];
 function openEditor(id) {
   if (!(me && me.admin)) return toast(t('t_err'));
@@ -1634,6 +1674,7 @@ async function edSave() {
   applyI18n();
   resetCreateDefaults();
   try { await api.init(); await api.loadMyParts(); activities = await api.list(); } catch(e) { toast(t('t_err')); }
+  try { myFollows = new Set(await api.follows()); } catch(e) {}
   try { (await api.pool()).forEach(p => (coverPool[p.topic] = coverPool[p.topic] || []).push(p.url)); } catch(e) {}
   switchTab('discover');
   try { const aid = new URLSearchParams(location.search).get('a'); if (aid && activities.some(x => x.id === aid)) openDetail(aid); } catch(e) {}
