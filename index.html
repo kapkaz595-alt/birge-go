@@ -628,8 +628,8 @@ const api = {
     return data;
   },
   async weeklyCount() {
-    if (DEMO) return demo.acts.filter(a => a.hostId==='me' && Date.now() - parseInt(a.id.slice(1)) < 7*864e5).length;
-    const { count } = await sb.from('activities').select('id', {count:'exact', head:true}).eq('host_id', me.id).gte('created_at', new Date(Date.now()-7*864e5).toISOString());
+    if (DEMO) return demo.acts.filter(a => a.hostId==='me' && Date.now() - parseInt(a.id.slice(1)) < 864e5).length;
+    const { count } = await sb.from('activities').select('id', {count:'exact', head:true}).eq('host_id', me.id).gte('created_at', new Date(Date.now()-864e5).toISOString());
     return count || 0;
   },
   async join(id, contact) {
@@ -1516,7 +1516,7 @@ function normImg(u) {
   u = (u || '').trim();
   const m = u.match(/^https?:\/\/(?:www\.)?unsplash\.com\/(?:[a-z]{2}\/)?photos\/([^/?#]+)/i);
   if (!m) return u;
-  const slug = m[1], id = slug.includes('-') ? slug.split('-').pop() : slug;
+  const slug = m[1], id = slug.slice(-11);   // Unsplash 图片 ID 固定 11 位，本身可能含 “-”
   return `https://unsplash.com/photos/${id}/download?force=true&w=1200`;
 }
 const pick = o => (o && (o[LK[lang]] || o.zh || o.ru || o.kk)) || '';
